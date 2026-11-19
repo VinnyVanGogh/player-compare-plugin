@@ -38,6 +38,18 @@ final class PlayerName
 		return name;
 	}
 
+	private static final Pattern LEVEL_SUFFIX = Pattern.compile("\\s*\\(level-\\d+\\)\\s*$");
+
+	/** A right-click menu target ("<col=ffffff>Name<col=ff9040>  (level-126)") to a normalised name, or null. */
+	static String fromMenuTarget(String target)
+	{
+		if (target == null)
+		{
+			return null;
+		}
+		return normalize(LEVEL_SUFFIX.matcher(TAGS.matcher(target).replaceAll("")).replaceAll(""));
+	}
+
 	/** Cache/dedupe key: names are case-insensitive. */
 	static String key(String normalized)
 	{

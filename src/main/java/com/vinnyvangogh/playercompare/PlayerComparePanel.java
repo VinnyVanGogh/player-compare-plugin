@@ -85,6 +85,8 @@ class PlayerComparePanel extends PluginPanel
 
 	// Compare tab
 	private final List<JComboBox<String>> sides = new ArrayList<>();
+	private JPanel thirdLine;
+	private JButton addThird;
 	private final JLabel compareStatus = small(new JLabel(" "), TINY);
 	private final JPanel compareRows = new JPanel(new GridBagLayout());
 	private Metric.Category compareCategory = Metric.Category.SKILLS;
@@ -275,7 +277,7 @@ class PlayerComparePanel extends PluginPanel
 		{
 			JComboBox<String> box = small(new JComboBox<>(), TEXT);
 			box.setEditable(true);
-			box.setToolTipText("Player " + (i + 1) + (i == SLOTS - 1 ? " (optional)" : "")
+			box.setToolTipText("Player " + (i + 1)
 				+ ": you, a friend or clan member, or type a name and press Enter");
 			box.addActionListener(e -> autoCompare(false));
 			sides.add(box);
@@ -286,6 +288,22 @@ class PlayerComparePanel extends PluginPanel
 			line.add(num, BorderLayout.WEST);
 			line.add(box, BorderLayout.CENTER);
 			form.add(line);
+			if (i == SLOTS - 1)
+			{
+				JButton drop = small(new JButton("-"), TINY);
+				drop.setMargin(new Insets(1, 4, 1, 4));
+				drop.setFocusable(false);
+				drop.setToolTipText("Remove the third player");
+				drop.addActionListener(e -> setThirdVisible(false));
+				line.add(drop, BorderLayout.EAST);
+				thirdLine = line;
+				thirdLine.setVisible(false);
+				addThird = small(new JButton("+ Add a third player"), TINY);
+				addThird.setMargin(new Insets(1, 4, 1, 4));
+				addThird.setFocusable(false);
+				addThird.addActionListener(e -> setThirdVisible(true));
+				form.add(addThird);
+			}
 			form.add(Box.createVerticalStrut(2));
 		}
 
@@ -349,6 +367,79 @@ class PlayerComparePanel extends PluginPanel
 		rowsHolder.add(compareRows, BorderLayout.NORTH);
 		p.add(rowsHolder, BorderLayout.CENTER);
 		return p;
+	}
+
+	/** Compare is 1-to-1 by default; the "+" button reveals a third slot, "-" clears and hides it. */
+	private void setThirdVisible(boolean visible)
+	{
+		thirdLine.setVisible(visible);
+		addThird.setVisible(!visible);
+		if (!visible)
+		{
+			suppress = true;
+			try
+			{
+				sides.get(SLOTS - 1).setSelectedItem("");
+			}
+			finally
+			{
+				suppress = false;
+			}
+			autoCompare(false);
+		}
+		revalidate();
+		repaint();
+	}
+
+	/**
+	 * Event thread. The right-click "Compare" entry: you on the left, the
+	 * clicked player on the right. If you are already comparing two other
+	 * players, the clicked one fills (and reveals) the third slot instead.
+	 */
+	void compareWith(String rawName)
+	{
+		String name = PlayerName.normalize(rawName);
+		if (name == null)
+		{
+			return;
+		}
+		for (JComboBox<String> box : sides)
+		{
+			String have = selected(box);
+			if (have != null && PlayerName.key(have.trim()).equals(PlayerName.key(name)))
+			{
+				autoCompare(false);
+				return;
+			}
+		}
+		suppress = true;
+		try
+		{
+			int slot = slotFor(selected(sides.get(1)), selected(sides.get(2)), thirdLine.isVisible());
+			String first = selected(sides.get(0));
+			if (roster.self != null && (first == null || first.trim().isEmpty()))
+			{
+				sides.get(0).setSelectedItem(YOU);
+			}
+			sides.get(slot).setSelectedItem(name);
+		}
+		finally
+		{
+			suppress = false;
+		}
+		revalidate();
+		autoCompare(false);
+	}
+
+	/**
+	 * Which slot a right-clicked name goes in: the second (1-to-1), unless the
+	 * player has opened the third slot and it is empty while the second is full.
+	 */
+	static int slotFor(String second, String third, boolean thirdShown)
+	{
+		boolean secondSet = second != null && !second.trim().isEmpty();
+		boolean thirdSet = third != null && !third.trim().isEmpty();
+		return thirdShown && secondSet && !thirdSet ? 2 : 1;
 	}
 
 	/** Resolves a side to a normalised name; "You" is the logged-in player. Null (with a message) when it cannot be. */
