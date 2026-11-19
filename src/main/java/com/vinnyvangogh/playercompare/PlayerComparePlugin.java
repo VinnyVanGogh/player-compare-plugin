@@ -9,8 +9,10 @@ import java.util.Map;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import javax.inject.Inject;
+import javax.inject.Named;
 import javax.swing.SwingUtilities;
 import lombok.extern.slf4j.Slf4j;
+import net.runelite.api.ChatMessageType;
 import net.runelite.api.Client;
 import net.runelite.api.Friend;
 import net.runelite.api.GameState;
@@ -23,6 +25,8 @@ import net.runelite.client.callback.ClientThread;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.events.ConfigChanged;
+import net.runelite.client.chat.ChatMessageManager;
+import net.runelite.client.chat.QueuedMessage;
 import net.runelite.client.game.SkillIconManager;
 import net.runelite.client.hiscore.HiscoreClient;
 import net.runelite.client.hiscore.HiscoreResult;
@@ -81,6 +85,16 @@ public class PlayerComparePlugin extends Plugin
 	@Inject
 	private ScheduledExecutorService executor;
 
+	@Inject
+	private ChatMessageManager chatMessageManager;
+
+	@Inject
+	@Named("developerMode")
+	private boolean developerMode;
+
+	/** Notes show once per client session, not on every relog. */
+	private boolean notesShownThisSession;
+
 	private LookupService lookups;
 	private PlayerComparePanel panel;
 	private NavigationButton navButton;
@@ -137,6 +151,7 @@ public class PlayerComparePlugin extends Plugin
 		{
 			lookups.close();
 		}
+		notesShownThisSession = false;
 		panel = null;
 		navButton = null;
 		lookups = null;
@@ -220,12 +235,43 @@ public class PlayerComparePlugin extends Plugin
 		}
 	}
 
+	/** Prints the "what's new" notes in chat once after an update (every login in a dev build). */
+	private void showUpdateNotes()
+	{
+		String lastSeen = config.lastUpdateNotes();
+		List<String> lines = UpdateNotes.pending(lastSeen, developerMode);
+		if (lines.isEmpty())
+		{
+			return;
+		}
+		chatMessageManager.queue(QueuedMessage.builder()
+			.type(ChatMessageType.CONSOLE)
+			.runeLiteFormattedMessage("Player Compare updated to " + UpdateNotes.VERSION + ":")
+			.build());
+		for (String line : lines)
+		{
+			chatMessageManager.queue(QueuedMessage.builder()
+				.type(ChatMessageType.CONSOLE)
+				.runeLiteFormattedMessage("- " + line)
+				.build());
+		}
+		if (UpdateNotes.shouldRecord(lastSeen, developerMode))
+		{
+			configManager.setConfiguration(PlayerCompareConfig.GROUP, PlayerCompareConfig.LAST_NOTES_KEY, UpdateNotes.VERSION);
+		}
+	}
+
 	@Subscribe
 	public void onGameStateChanged(GameStateChanged event)
 	{
 		if (event.getGameState() == GameState.LOGGED_IN || event.getGameState() == GameState.LOGIN_SCREEN)
 		{
 			refreshRoster();
+		}
+		if (event.getGameState() == GameState.LOGGED_IN && !notesShownThisSession)
+		{
+			notesShownThisSession = true;
+			showUpdateNotes();
 		}
 	}
 

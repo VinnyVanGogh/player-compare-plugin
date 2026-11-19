@@ -21,6 +21,20 @@ public interface PlayerCompareConfig extends Config
 	/** Frozen with the group: the panel writes this key. */
 	String SOURCE_KEY = "leaderboardSource";
 
+	/** Frozen with the group: the plugin records the last update notes shown here. */
+	String LAST_NOTES_KEY = "lastUpdateNotes";
+
+	@ConfigItem(
+		keyName = LAST_NOTES_KEY,
+		name = "",
+		description = "",
+		hidden = true
+	)
+	default String lastUpdateNotes()
+	{
+		return "";
+	}
+
 	@ConfigItem(
 		keyName = SOURCE_KEY,
 		name = "Leaderboard from",
