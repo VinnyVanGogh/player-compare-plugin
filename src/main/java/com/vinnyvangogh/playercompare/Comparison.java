@@ -35,6 +35,42 @@ enum Comparison
 		return known < 2 || tied ? -1 : best;
 	}
 
+	/** True when player 0 has a known score and some other player's known score is higher. */
+	static boolean behind(long... scores)
+	{
+		if (scores.length < 2 || scores[0] < 0)
+		{
+			return false;
+		}
+		for (int i = 1; i < scores.length; i++)
+		{
+			if (scores[i] > scores[0])
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** True when player 0 has a known score strictly above every other known score, and at least one other is known. */
+	static boolean ahead(long... scores)
+	{
+		if (scores.length < 2 || scores[0] < 0)
+		{
+			return false;
+		}
+		boolean other = false;
+		for (int i = 1; i < scores.length; i++)
+		{
+			if (scores[i] >= scores[0])
+			{
+				return false;
+			}
+			other |= scores[i] >= 0;
+		}
+		return other;
+	}
+
 	/** Short column header: the first three characters of the name. */
 	static String shortName(String name)
 	{

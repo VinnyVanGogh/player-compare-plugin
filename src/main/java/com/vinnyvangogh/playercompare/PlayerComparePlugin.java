@@ -191,6 +191,23 @@ public class PlayerComparePlugin extends Plugin
 				}
 			}
 			publish(Roster.of(client.getLocalPlayer().getName(), friends, clan));
+
+			// Your own levels, read from the game client (no lookup), so the leaderboard tiles are never empty.
+			Map<String, Integer> levels = new java.util.LinkedHashMap<>();
+			for (Skill s : Skill.values())
+			{
+				if (s != Skill.OVERALL)
+				{
+					levels.put(s.name(), client.getRealSkillLevel(s));
+				}
+			}
+			levels.put(HiscoreSkill.OVERALL.name(), client.getTotalLevel());
+			levels.put("COMBAT", client.getLocalPlayer().getCombatLevel());
+			PlayerComparePanel p = panel;
+			if (p != null)
+			{
+				SwingUtilities.invokeLater(() -> p.setSelfLevels(levels));
+			}
 		});
 	}
 

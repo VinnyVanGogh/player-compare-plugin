@@ -14,7 +14,8 @@ final class Metric
 	{
 		SKILLS("Skills"),
 		BOSSES("Bossing"),
-		ACTIVITIES("Activities");
+		ACTIVITIES("Activities"),
+		MINIGAMES("Minigames");
 
 		final String label;
 
@@ -29,6 +30,12 @@ final class Metric
 			return label;
 		}
 	}
+
+	/** Declared before BY_CATEGORY: static initialisers run in order and build() reads it. */
+	private static final java.util.Set<HiscoreSkill> MINIGAMES = java.util.EnumSet.of(
+		HiscoreSkill.BOUNTY_HUNTER_HUNTER, HiscoreSkill.BOUNTY_HUNTER_ROGUE, HiscoreSkill.LAST_MAN_STANDING,
+		HiscoreSkill.PVP_ARENA_RANK, HiscoreSkill.SOUL_WARS_ZEAL, HiscoreSkill.RIFTS_CLOSED,
+		HiscoreSkill.COLOSSEUM_GLORY);
 
 	static final Metric COMBAT = new Metric(null, "Combat", Category.SKILLS);
 
@@ -78,6 +85,32 @@ final class Metric
 		return Fmt.grouped(score);
 	}
 
+	/** Dense cell text: the level for skills, the count (compacted past 99,999) elsewhere, "?" when unknown. */
+	String compactDisplay(PlayerStats stats)
+	{
+		long score = score(stats);
+		if (score < 0)
+		{
+			return Fmt.UNKNOWN;
+		}
+		if (isSkill())
+		{
+			long level = stats.level(skill);
+			return level < 0 ? Fmt.compact(score) : Long.toString(level);
+		}
+		return score > 99_999 ? Fmt.compact(score) : Fmt.grouped(score);
+	}
+
+	/** The number a tile shows: level for skills, combat level for COMBAT, the count otherwise. UNKNOWN when missing. */
+	long tileValue(PlayerStats stats)
+	{
+		if (skill == null)
+		{
+			return stats.combatLevel();
+		}
+		return isSkill() ? stats.level(skill) : stats.score(skill);
+	}
+
 	@Override
 	public String toString()
 	{
@@ -93,7 +126,7 @@ final class Metric
 		}
 		for (HiscoreSkill s : HiscoreSkill.values())
 		{
-			Category c = categoryOf(s.getType());
+			Category c = MINIGAMES.contains(s) ? Category.MINIGAMES : categoryOf(s.getType());
 			if (c != null)
 			{
 				map.get(c).add(new Metric(s, s.getName(), c));
