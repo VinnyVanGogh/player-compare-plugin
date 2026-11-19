@@ -33,6 +33,43 @@ public class DisplayLogicTest
 	}
 
 	@Test
+	public void threeWayLeaderIsTheUniqueHighest()
+	{
+		assertEquals(0, Comparison.leader(30, 20, 10));
+		assertEquals(1, Comparison.leader(10, 30, 20));
+		assertEquals(2, Comparison.leader(10, 20, 30));
+		assertEquals(1, Comparison.leader(10, 30));
+	}
+
+	@Test
+	public void threeWayTieAtTheTopTintsNobody()
+	{
+		assertEquals(-1, Comparison.leader(7, 7, 7));
+		assertEquals(-1, Comparison.leader(30, 30, 10));
+		assertEquals(-1, Comparison.leader(10, 30, 30));
+		assertEquals(-1, Comparison.leader(0, 0));
+		// a tie below the top does not stop the leader
+		assertEquals(0, Comparison.leader(30, 10, 10));
+	}
+
+	@Test
+	public void unknownValuesNeverWinAndNeedTwoKnownToCompare()
+	{
+		assertEquals(-1, Comparison.leader(-1, -1, -1));
+		assertEquals(-1, Comparison.leader(5, -1, -1));
+		assertEquals(-1, Comparison.leader(-1, 5, -1));
+		assertEquals(2, Comparison.leader(-1, 5, 9));
+		assertEquals(-1, Comparison.leader(-1, 9, 9));
+	}
+
+	@Test
+	public void shortHeadersAreFirstThreeLetters()
+	{
+		assertEquals("Zez", Comparison.shortName("Zezima"));
+		assertEquals("Ab", Comparison.shortName("Ab"));
+	}
+
+	@Test
 	public void eightPlayersGetDistinctColoursThenNone()
 	{
 		Set<Color> seen = new HashSet<>();

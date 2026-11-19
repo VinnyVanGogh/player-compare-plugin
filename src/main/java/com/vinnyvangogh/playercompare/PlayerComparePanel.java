@@ -24,6 +24,7 @@ import javax.swing.JList;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTabbedPane;
+import javax.swing.ScrollPaneConstants;
 import javax.swing.JToggleButton;
 import javax.swing.ListSelectionModel;
 import javax.swing.SwingConstants;
@@ -56,10 +57,10 @@ class PlayerComparePanel extends PluginPanel
 	private Roster roster = Roster.EMPTY;
 
 	// Compare tab
-	private final JComboBox<String> sideA = new JComboBox<>();
-	private final JComboBox<String> sideB = new JComboBox<>();
+	private static final int SLOTS = 3;
+	private final List<JComboBox<String>> sides = new ArrayList<>();
 	private final JLabel compareStatus = new JLabel(" ");
-	private final JPanel compareRows = new JPanel(new GridLayout(0, 3, 2, 2));
+	private final JPanel compareRows = new JPanel();
 
 	// Leaderboard tab
 	private final JComboBox<SourceMode> sourceBox = new JComboBox<>(SourceMode.values());
@@ -143,10 +144,12 @@ class PlayerComparePanel extends PluginPanel
 	void setRoster(Roster newRoster)
 	{
 		roster = newRoster;
-		String keepA = selected(sideA);
-		String keepB = selected(sideB);
-		fillSide(sideA, keepA == null ? YOU : keepA);
-		fillSide(sideB, keepB == null ? "" : keepB);
+		for (int i = 0; i < sides.size(); i++)
+		{
+			JComboBox<String> box = sides.get(i);
+			String keep = selected(box);
+			fillSide(box, keep == null ? (i == 0 ? YOU : "") : keep);
+		}
 		sourceBox.setSelectedItem(config.leaderboardSource());
 		fillRosterList();
 		// Names that left the lists (or a different login) must not linger.
@@ -193,10 +196,13 @@ class PlayerComparePanel extends PluginPanel
 		JPanel p = new JPanel(new BorderLayout(0, 4));
 		p.setBorder(BorderFactory.createEmptyBorder(6, 0, 0, 0));
 
-		sideA.setEditable(true);
-		sideB.setEditable(true);
-		sideA.setToolTipText("You, a friend or clan member, or type any name");
-		sideB.setToolTipText("You, a friend or clan member, or type any name");
+		for (int i = 0; i < SLOTS; i++)
+		{
+			JComboBox<String> box = new JComboBox<>();
+			box.setEditable(true);
+			box.setToolTipText("You, a friend or clan member, or type any name. Leave one empty to compare two.");
+			sides.add(box);
+		}
 
 		JButton go = new JButton("Compare");
 		go.addActionListener(e -> compare(false));
@@ -209,16 +215,21 @@ class PlayerComparePanel extends PluginPanel
 
 		JPanel form = new JPanel();
 		form.setLayout(new BoxLayout(form, BoxLayout.Y_AXIS));
-		form.add(labelled("Player 1", sideA, Palette.colourFor(0)));
-		form.add(Box.createVerticalStrut(4));
-		form.add(labelled("Player 2", sideB, Palette.colourFor(1)));
-		form.add(Box.createVerticalStrut(4));
+		for (int i = 0; i < SLOTS; i++)
+		{
+			form.add(labelled("Player " + (i + 1) + (i == SLOTS - 1 ? " (optional)" : ""), sides.get(i), Palette.colourFor(i)));
+			form.add(Box.createVerticalStrut(4));
+		}
 		form.add(buttons);
 		form.add(compareStatus);
 		p.add(form, BorderLayout.NORTH);
 
+		// Horizontal scroll lives inside the table only; the panel itself never scrolls sideways.
+		JScrollPane tableScroll = new JScrollPane(compareRows,
+			ScrollPaneConstants.VERTICAL_SCROLLBAR_NEVER, ScrollPaneConstants.HORIZONTAL_SCROLLBAR_AS_NEEDED);
+		tableScroll.setBorder(BorderFactory.createEmptyBorder());
 		JPanel rowsHolder = new JPanel(new BorderLayout());
-		rowsHolder.add(compareRows, BorderLayout.NORTH);
+		rowsHolder.add(tableScroll, BorderLayout.NORTH);
 		p.add(rowsHolder, BorderLayout.CENTER);
 		return p;
 	}
@@ -234,54 +245,84 @@ class PlayerComparePanel extends PluginPanel
 	}
 
 	/** Resolves a side to a normalised name; "You" is the logged-in player. Null (with a message) when it cannot be. */
-	private String resolve(JComboBox<String> box)
+	private String resolve(JComboBox<String> box, String[] problem)
 	{
 		String raw = selected(box);
 		if (raw == null || raw.trim().isEmpty())
 		{
-			compareStatus.setText("Pick or type two players.");
 			return null;
 		}
 		if (raw.equals(YOU))
 		{
 			if (roster.self == null)
 			{
-				compareStatus.setText("Log in to compare yourself.");
+				problem[0] = "Log in to compare yourself.";
 			}
 			return roster.self;
 		}
 		String name = PlayerName.normalize(raw);
 		if (name == null)
 		{
-			compareStatus.setText("'" + raw.trim() + "' is not a valid player name.");
+			problem[0] = "'" + raw.trim() + "' is not a valid player name.";
 		}
 		return name;
 	}
 
 	private void compare(boolean force)
 	{
-		String a = resolve(sideA);
-		String b = resolve(sideB);
-		if (a == null || b == null)
+		String[] problem = new String[1];
+		List<String> names = new ArrayList<>();
+		for (JComboBox<String> box : sides)
 		{
+			String n = resolve(box, problem);
+			if (problem[0] != null)
+			{
+				compareStatus.setText(problem[0]);
+				return;
+			}
+			if (n != null && names.stream().noneMatch(x -> x.equalsIgnoreCase(n)))
+			{
+				names.add(n);
+			}
+		}
+		if (names.size() < 2)
+		{
+			compareStatus.setText("Pick or type at least two different players.");
 			return;
 		}
 		HiscoreEndpoint ep = endpoint();
-		compareStatus.setText("Looking up " + a + (a.equalsIgnoreCase(b) ? "" : " and " + b) + "...");
-		CompletableFuture<PlayerStats> fa = lookups.lookup(a, ep, force);
-		CompletableFuture<PlayerStats> fb = lookups.lookup(b, ep, force);
-		CompletableFuture.allOf(fa, fb).whenComplete((v, err) -> SwingUtilities.invokeLater(() ->
+		compareStatus.setText("Looking up " + String.join(", ", names) + "...");
+		List<CompletableFuture<PlayerStats>> futures = new ArrayList<>();
+		for (String n : names)
+		{
+			futures.add(lookups.lookup(n, ep, force));
+		}
+		CompletableFuture.allOf(futures.toArray(new CompletableFuture<?>[0])).whenComplete((v, err) -> SwingUtilities.invokeLater(() ->
 		{
 			if (err != null)
 			{
-				compareStatus.setText(failure(fa.isCompletedExceptionally() ? a : b));
+				String bad = names.get(0);
+				for (int i = 0; i < futures.size(); i++)
+				{
+					if (futures.get(i).isCompletedExceptionally())
+					{
+						bad = names.get(i);
+						break;
+					}
+				}
+				compareStatus.setText(failure(bad));
 				return;
 			}
-			PlayerStats sa = fa.join();
-			PlayerStats sb = fb.join();
-			compareStatus.setText("Updated " + Fmt.age(System.currentTimeMillis()
-				- Math.min(sa.fetchedAtMs(), sb.fetchedAtMs())));
-			renderCompare(sa, sb);
+			List<PlayerStats> stats = new ArrayList<>();
+			long oldest = Long.MAX_VALUE;
+			for (CompletableFuture<PlayerStats> f : futures)
+			{
+				PlayerStats s = f.join();
+				stats.add(s);
+				oldest = Math.min(oldest, s.fetchedAtMs());
+			}
+			compareStatus.setText("Updated " + Fmt.age(System.currentTimeMillis() - oldest));
+			renderCompare(stats);
 		}));
 	}
 
@@ -290,36 +331,47 @@ class PlayerComparePanel extends PluginPanel
 		return "Could not look up " + name + ". Check the spelling and the hiscores type.";
 	}
 
-	private void renderCompare(PlayerStats a, PlayerStats b)
+	private void renderCompare(List<PlayerStats> players)
 	{
-		Color ca = Palette.colourFor(0);
-		Color cb = Palette.colourFor(1);
+		int n = players.size();
 		compareRows.removeAll();
+		compareRows.setLayout(new GridLayout(0, n + 1, 4, 2));
 		compareRows.add(header(""));
-		compareRows.add(coloured(a.name(), ca));
-		compareRows.add(coloured(b.name(), cb));
+		for (int i = 0; i < n; i++)
+		{
+			compareRows.add(columnHead(players.get(i).name(), Palette.colourFor(i)));
+		}
 		for (Metric.Category c : Metric.Category.values())
 		{
 			boolean headed = false;
 			for (Metric m : Metric.in(c))
 			{
-				long sa = m.score(a);
-				long sb = m.score(b);
-				if (sa < 0 && sb < 0)
+				long[] scores = new long[n];
+				boolean anyKnown = false;
+				for (int i = 0; i < n; i++)
+				{
+					scores[i] = m.score(players.get(i));
+					anyKnown |= scores[i] >= 0;
+				}
+				if (!anyKnown)
 				{
 					continue;
 				}
 				if (!headed)
 				{
 					compareRows.add(header(c.label));
-					compareRows.add(header(""));
-					compareRows.add(header(""));
+					for (int i = 0; i < n; i++)
+					{
+						compareRows.add(header(""));
+					}
 					headed = true;
 				}
-				Comparison cmp = Comparison.of(sa, sb);
+				int lead = Comparison.leader(scores);
 				compareRows.add(new JLabel(m.label));
-				compareRows.add(cell(m.display(a), cmp == Comparison.A_AHEAD ? ca : null));
-				compareRows.add(cell(m.display(b), cmp == Comparison.B_AHEAD ? cb : null));
+				for (int i = 0; i < n; i++)
+				{
+					compareRows.add(cell(m.display(players.get(i)), i == lead ? Palette.colourFor(i) : null));
+				}
 			}
 		}
 		compareRows.revalidate();
@@ -333,16 +385,18 @@ class PlayerComparePanel extends PluginPanel
 		return l;
 	}
 
-	private static JLabel coloured(String text, Color c)
+	/** Short coloured header; the full name is on hover. */
+	private static JLabel columnHead(String fullName, Color c)
 	{
-		JLabel l = new JLabel(text, SwingConstants.CENTER);
+		JLabel l = new JLabel(Comparison.shortName(fullName), SwingConstants.RIGHT);
 		l.setForeground(c);
+		l.setToolTipText(fullName);
 		return l;
 	}
 
 	private static JLabel cell(String text, Color tint)
 	{
-		JLabel l = new JLabel(text, SwingConstants.CENTER);
+		JLabel l = new JLabel(text, SwingConstants.RIGHT);
 		if (tint != null)
 		{
 			l.setOpaque(true);
