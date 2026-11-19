@@ -16,8 +16,8 @@ Logging in to the developer client uses a Jagex account:
 
 ## Files on disk
 
-The plugin keeps its files in its own data directory through RuneLite's
-Filepath API (see `AGENTS.md`, File I/O). Nothing is written anywhere else.
+The plugin writes no files. Lookup results are held in memory for ten minutes
+and dropped on shutdown.
 
 ## Screenshots
 
