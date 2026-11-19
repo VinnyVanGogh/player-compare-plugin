@@ -101,13 +101,22 @@ public class PlayerComparePlugin extends Plugin
 		Map<Skill, BufferedImage> icons = new EnumMap<>(Skill.class);
 		for (Skill s : Skill.values())
 		{
-			icons.put(s, skillIconManager.getSkillImage(s, true));
+			if (s == Skill.OVERALL)
+			{
+				// No icon for it in the client; asking crashes startUp.
+				continue;
+			}
+			BufferedImage img = skillIconManager.getSkillImage(s, true);
+			if (img != null)
+			{
+				icons.put(s, img);
+			}
 		}
 		panel = new PlayerComparePanel(lookups, config, configManager, icons, this::refreshRoster);
 
 		navButton = NavigationButton.builder()
 			.tooltip("Player Compare")
-			.icon(skillIconManager.getSkillImage(Skill.OVERALL, false))
+			.icon(NavIcon.create())
 			.priority(7)
 			.panel(panel)
 			.build();
@@ -119,9 +128,15 @@ public class PlayerComparePlugin extends Plugin
 	@Override
 	protected void shutDown()
 	{
-		clientToolbar.removeNavigation(navButton);
+		if (navButton != null)
+		{
+			clientToolbar.removeNavigation(navButton);
+		}
 		// Cancels queued lookups and drops the in-memory cache. Does not block.
-		lookups.close();
+		if (lookups != null)
+		{
+			lookups.close();
+		}
 		panel = null;
 		navButton = null;
 		lookups = null;
