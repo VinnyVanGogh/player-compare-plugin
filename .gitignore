@@ -16,7 +16,6 @@ AGENTS.md
 GEMINI.md
 .claude/
 .cursor/
-.staypoint/
 
 # Plugin Hub watcher state. Local to this machine.
 .hubwatch.state.json

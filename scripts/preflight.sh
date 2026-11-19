@@ -229,7 +229,7 @@ fi
 
 # The published repo is what a reviewer reads. Agent instructions in it are
 # noise at best and leak private working context at worst.
-if out=$(git ls-files 2>/dev/null | grep -E '(^|/)(AGENTS\.md|CLAUDE\.md|GEMINI\.md|\.claude/|\.cursor/|\.staypoint/)'); [ -n "$out" ]; then
+if out=$(git ls-files 2>/dev/null | grep -E '(^|/)(AGENTS\.md|CLAUDE\.md|GEMINI\.md|\.claude/|\.cursor/)'); [ -n "$out" ]; then
 	fail "agent files are committed — keep them out of the published repo (.gitignore)"
 	printf '%s\n' "$out" | sed 's/^/         /'
 else

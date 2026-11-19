@@ -1,0 +1,8 @@
+# StayPoint deploy definition for player-compare-plugin.
+#
+# This repo never deploys. It is a RuneLite plugin: nothing runs from a server
+# or host we control. Merging to main publishes nothing. Users only receive a
+# new version when a PR to runelite/plugin-hub bumps the pinned commit, and
+# that PR is reviewed and merged by the RuneLite team, not by StayPoint.
+deploy = "none"
+reason = "RuneLite Plugin Hub plugin: no deployable target. Release is a separate PR to runelite/plugin-hub that pins a commit, reviewed by the RuneLite team."
