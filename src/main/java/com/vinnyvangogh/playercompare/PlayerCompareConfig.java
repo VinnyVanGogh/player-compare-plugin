@@ -3,15 +3,14 @@ package com.vinnyvangogh.playercompare;
 import net.runelite.client.config.Config;
 import net.runelite.client.config.ConfigGroup;
 import net.runelite.client.config.ConfigItem;
-import net.runelite.client.config.ConfigSection;
+import net.runelite.client.config.Range;
 
 /**
  * Settings for Player Compare.
  *
  * <p>The group name and every {@code keyName} below are frozen once a version
  * is live on the Plugin Hub: renaming one silently resets that setting for
- * every user who has it. Choose them as if they were permanent, because they
- * are.
+ * every user who has it.
  */
 @ConfigGroup(PlayerCompareConfig.GROUP)
 public interface PlayerCompareConfig extends Config
@@ -19,47 +18,29 @@ public interface PlayerCompareConfig extends Config
 	/** Frozen. See the class javadoc. */
 	String GROUP = "player-compare";
 
-	@ConfigSection(
-		name = "Display",
-		description = "What is shown and where",
-		position = 0
-	)
-	String displaySection = "display";
+	/** Frozen with the group: the panel writes this key. */
+	String SOURCE_KEY = "leaderboardSource";
 
 	@ConfigItem(
-		keyName = "enabled",
-		name = "Enabled",
-		description = "Turns the readout on and off without disabling the plugin",
-		section = displaySection,
+		keyName = SOURCE_KEY,
+		name = "Leaderboard from",
+		description = "Whose names the leaderboard offers: your friends list, your clan chat, or both",
 		position = 0
 	)
-	default boolean enabled()
+	default SourceMode leaderboardSource()
 	{
-		return true;
+		return SourceMode.BOTH;
 	}
-
-	@ConfigSection(
-		name = "Lookups",
-		description = "Fetching information from outside the client",
-		position = 90,
-		closedByDefault = true
-	)
-	String lookupSection = "lookups";
 
 	@ConfigItem(
-		keyName = "lookupEnabled",
-		name = "Enable lookups",
-		description = "Look up information from a third-party service",
-		section = lookupSection,
-		position = 0,
-		warning = "This feature submits your IP address to a 3rd-party server not controlled or verified by RuneLite developers"
+		keyName = "pageSize",
+		name = "Players per load",
+		description = "How many players one 'Load next' press looks up. Lookups go one at a time, about one a second, so a big clan is loaded in pages",
+		position = 1
 	)
-	default boolean lookupEnabled()
+	@Range(min = 5, max = 50)
+	default int pageSize()
 	{
-		// Opt-in, and it must stay that way. AGENTS.md requires any toggle
-		// that involves a third-party server to default to false and to carry
-		// the warning string above verbatim. Both are checked at review.
-		return false;
+		return 20;
 	}
-
 }

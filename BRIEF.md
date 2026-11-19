@@ -6,14 +6,39 @@ later. If a claim here is a measurement, say what was measured and how.
 
 ## What this plugin is
 
-<!-- One paragraph, the player-facing goal. -->
+A side panel that looks any player up on the official hiscores and compares
+them with you (or with anyone else), and ranks your own friends list and clan
+chat for any skill, boss or activity. Origin: the GIM Utilities group asked for
+"the hiscores plugin, but with the two numbers and colours of the GIM compare".
+Requested by the Board 2026-11-18 (task RUNELITE-258).
 
 ## What this plugin is not
 
-<!-- The features you considered and deliberately cut. Name them, because
-     "we never thought of it" and "we checked and it is against the rules"
-     look identical six months later, and only one of them is safe to
-     revisit. -->
+Deliberately not built (Board, 2026-11-18). Each was considered and cut, so
+none of these is "we never thought of it":
+
+- **Auto-lookup of nearby/visible players.** Reading other players out of the
+  scene and fetching their stats is PvP target scouting / player group
+  summaries territory. Every lookup here is a name the player typed, picked or
+  loaded themselves.
+- **PvP stats of opponents**, and any lookup keyed to the Wilderness or PvP worlds.
+- **Sharing, uploading or crowdsourcing comparisons.** Nothing leaves the
+  client except the hiscores request, and nothing is stored: results live in
+  memory for 10 minutes. No lookup history is kept.
+- **Right-click "Compare" on chat / friends-list names.** Optional in the brief,
+  allowed only if it matches the base Hiscores plugin's "Lookup" entry
+  exactly. The base plugin's source was not available to read in this build
+  session, so the precedent could not be confirmed; cut rather than guessed.
+  Revisit by reading `HiscorePlugin` in runelite-client and copying its menu
+  handling.
+- **Quest points** (in the design mockup): not on the hiscores, so there is
+  nothing honest to compare for other players.
+- **Minigames as a fourth category.** RuneLite's `HiscoreSkillType` has only
+  Skill / Boss / Activity (+ Overall); minigames such as Soul Wars and LMS are
+  Activities there, so they are here too.
+- **Copying GIM Utilities' Compare code.** The compare/leaderboard code was
+  rewritten from the design, not copied: the GIM checkout was outside what this
+  build session could read. GIM keeps its own group-only Compare.
 
 ---
 
@@ -29,13 +54,29 @@ Then, for each feature in scope, write down: which rule it lands near, and the
 precedent in the base client or an accepted hub plugin that shows it is
 allowed. A feature with no precedent and no clean rule is not a feature yet.
 
-### Phase 0 findings (completed YYYY-MM-DD)
+### Phase 0 findings (completed 2026-11-18, Board session; recorded by the build agent)
 
-<!-- Verdict per feature: in scope with precedent / out of scope, and why. -->
+| Feature | Rule it lands near | Precedent / verdict |
+| --- | --- | --- |
+| Look up any player by name, compare against you or anyone | Third-party client guidelines: no scouting players | **Allowed.** The base client Hiscores plugin looks up any name (panel box and menu Lookup). Data only from the official hiscores through RuneLite's `HiscoreClient`; no other HTTP, no new HTTP client. |
+| Endpoint picker (Normal / Ironman / HCIM / UIM / GIM) | none | Same as the base Hiscores plugin's endpoint picker. |
+| Friends and clan leaderboards | Player-group summaries / PvP scouting | **Allowed, no exact precedent.** Outside every rule because it uses only the player's own friends and clan names plus public hiscores, shown to that player. |
+| Optional right-click "Compare" | Menu-entry rules | **Not built**: allowed only with an exact match to the base "Lookup" entry; see "What this plugin is not". |
+
+Hard limits that keep the friends/clan feature inside the verdict:
+
+- No auto-lookup of nearby or visible players, or of anyone in the Wilderness / PvP worlds.
+- Nothing stored or sent anywhere; no crowdsourcing; no lookup history of non-friends beyond the in-memory cache (10 minutes, 200 entries, dropped on shutdown).
+- No reflection, no `java.io.File` / `RUNELITE_DIR` (`HubRulesTest` enforces).
+- Rate limit: `LookupService` queues lookups, one at a time, at least 1.1 s apart; results cached 10 minutes; the panel shows "updated Xm ago"; redrawing reads held data and never fetches. A 400-member clan is loaded a page at a time (setting "Players per load", default 20) or by picking names.
+
+Config: no "enable lookups" toggle. Every lookup is a direct result of a click on a name the player chose, through the same client the base Hiscores plugin uses. If Hub review asks for the third-party-server toggle from `AGENTS.md`, add `lookupEnabled` (default false) with the exact warning string.
 
 ### Out of scope — do not implement, do not propose workarounds
 
-<!-- List them. Each with the rule it breaks. -->
+- Auto-lookup of nearby players (PvP scouting / player group summaries).
+- PvP stats of opponents.
+- Sharing or uploading comparisons, any crowdsourcing.
 
 ---
 
