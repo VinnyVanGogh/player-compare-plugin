@@ -1,41 +1,56 @@
 # Player Compare
 
-Look up any player and compare skills, bosses and activities, with friends and clan leaderboards
+Look up any player and compare skills, bosses and activities, with friends and clan leaderboards.
 
-## What it does
+| Compare | Leaderboard |
+| --- | --- |
+| ![Compare tab: three players side by side, the leader of each skill tinted in their colour](docs/images/compare.png) | ![Leaderboard tab: skill tiles and a ranked list of friends and clan members](docs/images/leaderboard.png) |
 
-Adds a side panel with two tabs.
+The screenshots use made-up players (GIM1, GIM2, ...), not real accounts.
 
-**Compare.** Pick two players: you, someone from your friends list or clan
-chat, or type any name. Press *Compare* and you get a two-column table of
-every skill, boss and activity the hiscores have for them, with the higher
-number tinted in that player's colour. The *Hiscores* box at the top picks
-Normal, Ironman, Hardcore, Ultimate (and Group Ironman where your client has
-it), like the base Hiscores plugin.
+## What it shows
 
-**Leaderboard.** Choose whose names to draw from (your friends, your clan
-chat, or both), select who to load, and rank them for any skill, boss or
-activity. Each player keeps one colour whichever row you look at. With more
-than eight players loaded, colours give way to rank shading, and your own row
-stays highlighted. Tap a skill icon to rank a skill; bosses and activities come
-from a list.
+Adds a side panel with two tabs. The row of icons at the top picks which
+hiscores to read: Normal, Ironman, Hardcore, Ultimate (and Group Ironman where
+your client has it), like the base Hiscores plugin.
 
-Everything comes from the official hiscores, one lookup at a time. Nothing is
-looked up until you ask, and nothing is saved.
+**Compare.** Pick up to three players: you, someone from your friends list or
+clan chat, or type any name and press Enter. As soon as two are picked you get
+one table of every skill, boss or activity the hiscores have for them, with the
+highest number tinted in that player's colour. The icons above the table switch
+between Skilling, Bossing, Activities and Minigames. *All*, *Behind* and
+*Ahead* show every row, or only the rows where player 1 trails or leads.
+
+**Leaderboard.** Choose whose names to draw from (your friends, your clan chat,
+or both), select who to load, and rank them for any skill, boss or activity.
+Each player keeps one colour whichever row you look at. With more than eight
+players loaded, colours give way to rank shading, and your own row stays
+highlighted. Tap a skill tile to rank that skill; bosses and activities come
+from a list. The buttons: *Load* looks up the names you selected (and you),
+*Next* loads the next page, *Stats* looks the loaded players up again, *Lists*
+re-reads your friends list and clan chat.
+
+## Data
+
+Everything comes from the **public OSRS hiscores**, through RuneLite's own
+hiscores client (the one the base Hiscores plugin uses). Nothing else is
+contacted. A name is looked up only when you pick or type it, or load it on the
+leaderboard; nothing is looked up on its own, nearby players are never read,
+and nothing is saved to disk.
 
 ## Settings
 
 | Setting | Default | What it does |
 | --- | --- | --- |
 | Leaderboard from | Friends and clan | Whose names the leaderboard offers: friends, clan chat or both |
-| Players per load | 20 | How many players one *Load next* press looks up (5 to 50) |
+| Players per load | 20 | How many players one *Next* press looks up (5 to 50) |
 
 ## Limitations
 
 - **Lookups are throttled.** About one a second, so 20 players take around
   20 seconds. A big clan is loaded a page at a time, or by picking names.
-- **Results are remembered for 10 minutes**, in memory only. *Refresh* looks
-  again. The panel shows how old the numbers are.
+- **Results are remembered for 10 minutes**, in memory only. The refresh button
+  and *Stats* look again. The panel shows how old the numbers are.
 - **Unranked shows `?`.** The hiscores omit skills and bosses below their
   threshold, and an unknown value is never tinted or ranked.
 - **Skills compare by experience** (shown as `99 (13.0M)`), so two 99s still
@@ -43,7 +58,7 @@ looked up until you ask, and nothing is saved.
 - **No quest points**: the hiscores do not carry them.
 - **Minigames are listed under Activities**, as RuneLite's hiscores do.
 - **Your clan list is the clan chat you are in** when the panel reads it; use
-  *Re-read lists* after joining or leaving.
+  *Lists* after joining or leaving.
 - Never looks up nearby players, never shows PvP information, and has no
   right-click entry.
 
