@@ -238,21 +238,21 @@ public class PlayerComparePlugin extends Plugin
 	/** Prints the "what's new" notes in chat once after an update (every login in a dev build). */
 	private void showUpdateNotes()
 	{
+		if (!config.showUpdateNotes())
+		{
+			return;
+		}
 		String lastSeen = config.lastUpdateNotes();
 		List<String> lines = UpdateNotes.pending(lastSeen, developerMode);
 		if (lines.isEmpty())
 		{
 			return;
 		}
-		chatMessageManager.queue(QueuedMessage.builder()
-			.type(ChatMessageType.CONSOLE)
-			.runeLiteFormattedMessage("Player Compare updated to " + UpdateNotes.VERSION + ":")
-			.build());
 		for (String line : lines)
 		{
 			chatMessageManager.queue(QueuedMessage.builder()
 				.type(ChatMessageType.CONSOLE)
-				.runeLiteFormattedMessage("- " + line)
+				.runeLiteFormattedMessage(line)
 				.build());
 		}
 		if (UpdateNotes.shouldRecord(lastSeen, developerMode))

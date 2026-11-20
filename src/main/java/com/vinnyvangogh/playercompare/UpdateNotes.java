@@ -24,8 +24,17 @@ final class UpdateNotes
 		"New filters, and leaderboard tiles show numbers."
 	));
 
+	/** Shown once on a fresh install instead of the update notes. */
+	static final String WELCOME = "Welcome to Player Compare! Open its side panel to compare players.";
+
 	private UpdateNotes()
 	{
+	}
+
+	/** True when nothing has been recorded yet and this is not a dev build: a fresh install gets the welcome line. */
+	static boolean isFreshInstall(String lastSeen, boolean dev)
+	{
+		return !dev && (lastSeen == null || lastSeen.isEmpty());
 	}
 
 	/**
@@ -40,7 +49,17 @@ final class UpdateNotes
 		{
 			return Collections.emptyList();
 		}
-		return NOTES;
+		if (isFreshInstall(lastSeen, dev))
+		{
+			return Collections.singletonList(WELCOME);
+		}
+		List<String> lines = new java.util.ArrayList<>();
+		lines.add("Player Compare updated to " + VERSION + ":");
+		for (String note : NOTES)
+		{
+			lines.add("- " + note);
+		}
+		return lines;
 	}
 
 	/** True when the shown version should be recorded, so the next login stays quiet. Dev builds never record it. */

@@ -35,6 +35,20 @@ public interface PlayerCompareConfig extends Config
 		return "";
 	}
 
+	/** Frozen with the group: whether the "what's new" chat notes are shown. */
+	String SHOW_NOTES_KEY = "showUpdateNotes";
+
+	@ConfigItem(
+		keyName = SHOW_NOTES_KEY,
+		name = "Show update notes",
+		description = "Print what's new in the chat once after the plugin updates",
+		position = 99
+	)
+	default boolean showUpdateNotes()
+	{
+		return true;
+	}
+
 	@ConfigItem(
 		keyName = SOURCE_KEY,
 		name = "Leaderboard from",
