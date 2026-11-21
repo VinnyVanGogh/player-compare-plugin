@@ -24,30 +24,8 @@ public interface PlayerCompareConfig extends Config
 	/** Frozen with the group: the plugin records the last update notes shown here. */
 	String LAST_NOTES_KEY = "lastUpdateNotes";
 
-	@ConfigItem(
-		keyName = LAST_NOTES_KEY,
-		name = "",
-		description = "",
-		hidden = true
-	)
-	default String lastUpdateNotes()
-	{
-		return "";
-	}
-
 	/** Frozen with the group: whether the "what's new" chat notes are shown. */
 	String SHOW_NOTES_KEY = "showUpdateNotes";
-
-	@ConfigItem(
-		keyName = SHOW_NOTES_KEY,
-		name = "Show update notes",
-		description = "Print what's new in the chat once after the plugin updates",
-		position = 99
-	)
-	default boolean showUpdateNotes()
-	{
-		return true;
-	}
 
 	@ConfigItem(
 		keyName = SOURCE_KEY,
@@ -112,6 +90,28 @@ public interface PlayerCompareConfig extends Config
 		position = 5
 	)
 	default boolean comparePlayers()
+	{
+		return true;
+	}
+
+	@ConfigItem(
+		keyName = LAST_NOTES_KEY,
+		name = "",
+		description = "",
+		hidden = true
+	)
+	default String lastUpdateNotes()
+	{
+		return "";
+	}
+
+	@ConfigItem(
+		keyName = SHOW_NOTES_KEY,
+		name = "Show update notes",
+		description = "Print what's new in the chat once after the plugin updates",
+		position = 99
+	)
+	default boolean showUpdateNotes()
 	{
 		return true;
 	}
