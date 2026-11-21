@@ -43,4 +43,48 @@ public interface PlayerCompareConfig extends Config
 	{
 		return 20;
 	}
+
+	@ConfigItem(
+		keyName = "compareInChat",
+		name = "Compare in chat",
+		description = "Adds a Compare option to player names in chat",
+		position = 2
+	)
+	default boolean compareInChat()
+	{
+		return true;
+	}
+
+	@ConfigItem(
+		keyName = "compareInFriends",
+		name = "Compare in friends list",
+		description = "Adds a Compare option to names in your friends list",
+		position = 3
+	)
+	default boolean compareInFriends()
+	{
+		return true;
+	}
+
+	@ConfigItem(
+		keyName = "compareInClan",
+		name = "Compare in clan",
+		description = "Adds a Compare option to names in the clan member lists",
+		position = 4
+	)
+	default boolean compareInClan()
+	{
+		return true;
+	}
+
+	@ConfigItem(
+		keyName = "comparePlayers",
+		name = "Compare on players",
+		description = "Adds a Compare option when you right-click a player in the world, like the Hiscores plugin's Lookup",
+		position = 5
+	)
+	default boolean comparePlayers()
+	{
+		return true;
+	}
 }

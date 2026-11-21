@@ -28,64 +28,101 @@ final class AccountDetector
 		}
 	}
 
-	private static final String[] ORDER = {"ULTIMATE_IRONMAN", "HARDCORE_IRONMAN", "IRONMAN", "NORMAL"};
-
 	private AccountDetector()
 	{
 	}
 
-	/** Most specific first; names this client's HiscoreEndpoint lacks are skipped. */
-	static List<HiscoreEndpoint> order()
+	/** The endpoint, or null when this client's HiscoreEndpoint lacks that name. */
+	private static HiscoreEndpoint endpoint(String name)
 	{
-		List<HiscoreEndpoint> list = new ArrayList<>();
-		for (String n : ORDER)
+		try
 		{
-			try
-			{
-				list.add(HiscoreEndpoint.valueOf(n));
-			}
-			catch (IllegalArgumentException missing)
-			{
-				// not in this client version
-			}
+			return HiscoreEndpoint.valueOf(name);
 		}
-		return list;
+		catch (IllegalArgumentException missing)
+		{
+			return null;
+		}
 	}
 
 	/**
+	 * Normal first (almost everyone), then Ironman; the hardcore and ultimate
+	 * hiscores are only asked when the account has an ironman rank.
+	 *
 	 * @param known per-session memory, keyed by {@link PlayerName#key}; updated on success
 	 * @param force skip the remembered type and the lookup cache
 	 */
 	static CompletableFuture<Found> detect(LookupService lookups, String name, Map<String, HiscoreEndpoint> known, boolean force)
 	{
-		List<HiscoreEndpoint> tries = order();
-		HiscoreEndpoint remembered = force ? null : known.get(PlayerName.key(name));
+		String key = PlayerName.key(name);
+		HiscoreEndpoint remembered = force ? null : known.get(key);
 		if (remembered != null)
 		{
-			tries.remove(remembered);
-			tries.add(0, remembered);
+			return lookups.lookup(name, remembered, false)
+				.thenApply(stats -> new Found(stats, remembered))
+				.handle((found, err) -> err == null
+					? CompletableFuture.completedFuture(found)
+					: detectFresh(lookups, name, known, false))
+				.thenCompose(f -> f);
 		}
-		return attempt(lookups, name, tries, 0, known, force, null);
+		return detectFresh(lookups, name, known, force);
 	}
 
-	private static CompletableFuture<Found> attempt(LookupService lookups, String name, List<HiscoreEndpoint> tries,
-		int i, Map<String, HiscoreEndpoint> known, boolean force, Throwable last)
+	private static CompletableFuture<Found> detectFresh(LookupService lookups, String name,
+		Map<String, HiscoreEndpoint> known, boolean force)
 	{
-		if (i >= tries.size())
+		HiscoreEndpoint normal = HiscoreEndpoint.NORMAL;
+		return lookups.lookup(name, normal, force).thenCompose(normalStats ->
 		{
-			CompletableFuture<Found> none = new CompletableFuture<>();
-			none.completeExceptionally(last != null ? last : new IllegalStateException("no hiscores"));
-			return none;
-		}
-		HiscoreEndpoint ep = tries.get(i);
-		return lookups.lookup(name, ep, force).handle((stats, err) ->
-		{
-			if (err == null)
+			Found asNormal = new Found(normalStats, normal);
+			HiscoreEndpoint iron = endpoint("IRONMAN");
+			if (iron == null)
 			{
-				known.put(PlayerName.key(name), ep);
-				return CompletableFuture.completedFuture(new Found(stats, ep));
+				return CompletableFuture.completedFuture(asNormal);
 			}
-			return attempt(lookups, name, tries, i + 1, known, force, err);
-		}).thenCompose(f -> f);
+			return lookups.lookup(name, iron, force).handle((ironStats, err) ->
+			{
+				if (err != null)
+				{
+					return CompletableFuture.completedFuture(asNormal);
+				}
+				return narrowIronman(lookups, name, new Found(ironStats, iron), force);
+			}).thenCompose(f -> f);
+		}).thenApply(found ->
+		{
+			known.put(PlayerName.key(name), found.endpoint);
+			return found;
+		});
+	}
+
+	/** An ironman rank exists: see whether it is the hardcore or ultimate one. */
+	private static CompletableFuture<Found> narrowIronman(LookupService lookups, String name, Found iron, boolean force)
+	{
+		List<HiscoreEndpoint> specific = new ArrayList<>();
+		for (String n : new String[] {"HARDCORE_IRONMAN", "ULTIMATE_IRONMAN"})
+		{
+			HiscoreEndpoint ep = endpoint(n);
+			if (ep != null)
+			{
+				specific.add(ep);
+			}
+		}
+		return askSpecific(lookups, name, iron, specific, 0, force);
+	}
+
+	/** One request at a time: the next endpoint is only asked when the previous missed. */
+	private static CompletableFuture<Found> askSpecific(LookupService lookups, String name, Found iron,
+		List<HiscoreEndpoint> specific, int i, boolean force)
+	{
+		if (i >= specific.size())
+		{
+			return CompletableFuture.completedFuture(iron);
+		}
+		HiscoreEndpoint ep = specific.get(i);
+		return lookups.lookup(name, ep, force)
+			.<CompletableFuture<Found>>handle((stats, err) -> err == null
+				? CompletableFuture.completedFuture(new Found(stats, ep))
+				: askSpecific(lookups, name, iron, specific, i + 1, force))
+			.thenCompose(f -> f);
 	}
 }

@@ -18,12 +18,13 @@ public class AccountDetectorTest
 	private final List<String> asked = new ArrayList<>();
 
 	/** Runs every scheduled task at once; the fake fetcher is instant. */
-	private LookupService service(HiscoreEndpoint onlyOn)
+	private LookupService service(HiscoreEndpoint... listedOn)
 	{
+		List<HiscoreEndpoint> on = java.util.Arrays.asList(listedOn);
 		return new LookupService((name, ep) ->
 		{
 			asked.add(ep.name());
-			if (ep != onlyOn)
+			if (!on.contains(ep))
 			{
 				throw new IOException("404");
 			}
@@ -32,21 +33,30 @@ public class AccountDetectorTest
 	}
 
 	@Test
-	public void asksMostSpecificFirstAndStopsAtTheMatch() throws Exception
+	public void normalAccountIsTwoCalls() throws Exception
 	{
 		Map<String, HiscoreEndpoint> known = new HashMap<>();
-		AccountDetector.Found f = AccountDetector.detect(service(HiscoreEndpoint.HARDCORE_IRONMAN), "Zezima", known, false).get();
-		assertEquals(HiscoreEndpoint.HARDCORE_IRONMAN, f.endpoint);
-		assertEquals(java.util.Arrays.asList("ULTIMATE_IRONMAN", "HARDCORE_IRONMAN"), asked);
-		assertEquals(HiscoreEndpoint.HARDCORE_IRONMAN, known.get(PlayerName.key("Zezima")));
+		AccountDetector.Found f = AccountDetector.detect(service(HiscoreEndpoint.NORMAL), "Zezima", known, false).get();
+		assertEquals(HiscoreEndpoint.NORMAL, f.endpoint);
+		assertEquals(java.util.Arrays.asList("NORMAL", "IRONMAN"), asked);
+		assertEquals(HiscoreEndpoint.NORMAL, known.get(PlayerName.key("Zezima")));
 	}
 
 	@Test
-	public void fallsBackToNormal() throws Exception
+	public void plainIronmanStopsAfterTheHardcoreAndUltimateMiss() throws Exception
 	{
-		AccountDetector.Found f = AccountDetector.detect(service(HiscoreEndpoint.NORMAL), "Zezima", new HashMap<>(), false).get();
-		assertEquals(HiscoreEndpoint.NORMAL, f.endpoint);
-		assertEquals(4, asked.size());
+		AccountDetector.Found f = AccountDetector.detect(service(HiscoreEndpoint.NORMAL, HiscoreEndpoint.IRONMAN), "Zezima", new HashMap<>(), false).get();
+		assertEquals(HiscoreEndpoint.IRONMAN, f.endpoint);
+		assertEquals(java.util.Arrays.asList("NORMAL", "IRONMAN", "HARDCORE_IRONMAN", "ULTIMATE_IRONMAN"), asked);
+	}
+
+	@Test
+	public void hardcoreAndUltimateAreOnlyAskedWhenTheAccountIsAnIronman() throws Exception
+	{
+		AccountDetector.Found f = AccountDetector.detect(
+			service(HiscoreEndpoint.NORMAL, HiscoreEndpoint.IRONMAN, HiscoreEndpoint.HARDCORE_IRONMAN), "Zezima", new HashMap<>(), false).get();
+		assertEquals(HiscoreEndpoint.HARDCORE_IRONMAN, f.endpoint);
+		assertEquals(java.util.Arrays.asList("NORMAL", "IRONMAN", "HARDCORE_IRONMAN"), asked);
 	}
 
 	@Test
@@ -61,7 +71,8 @@ public class AccountDetectorTest
 	@Test
 	public void failsWhenNoHiscoresHaveThem()
 	{
-		CompletableFuture<AccountDetector.Found> f = AccountDetector.detect(service(null), "Nobody", new HashMap<>(), false);
+		CompletableFuture<AccountDetector.Found> f = AccountDetector.detect(service(), "Nobody", new HashMap<>(), false);
 		assertTrue(f.isCompletedExceptionally());
+		assertEquals(java.util.Collections.singletonList("NORMAL"), asked);
 	}
 }
