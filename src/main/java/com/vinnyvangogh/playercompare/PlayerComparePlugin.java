@@ -14,6 +14,8 @@ import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.Client;
 import net.runelite.api.Friend;
 import net.runelite.api.GameState;
+import net.runelite.api.MenuAction;
+import net.runelite.api.events.MenuEntryAdded;
 import net.runelite.api.Skill;
 import net.runelite.api.clan.ClanChannel;
 import net.runelite.api.clan.ClanChannelMember;
@@ -227,6 +229,45 @@ public class PlayerComparePlugin extends Plugin
 		{
 			refreshRoster();
 		}
+	}
+
+	/**
+	 * Right-click "Compare" on another player. The entry only exists so a click
+	 * can hand that one name to this plugin's own panel (MenuAction.RUNELITE);
+	 * nothing is looked up until the player clicks it, and no player is read
+	 * from the scene except the one whose menu is open.
+	 */
+	@Subscribe
+	public void onMenuEntryAdded(MenuEntryAdded event)
+	{
+		if (!"Trade with".equals(event.getOption()) || event.getMenuEntry().getPlayer() == null)
+		{
+			return;
+		}
+		String name = PlayerName.fromMenuTarget(event.getTarget());
+		if (name == null)
+		{
+			return;
+		}
+		client.createMenuEntry(-2)
+			.setOption("Compare")
+			.setTarget(event.getTarget())
+			.setType(MenuAction.RUNELITE)
+			.onClick(e -> compare(name));
+	}
+
+	private void compare(String name)
+	{
+		PlayerComparePanel p = panel;
+		if (p == null)
+		{
+			return;
+		}
+		SwingUtilities.invokeLater(() ->
+		{
+			p.compareWith(name);
+			clientToolbar.openPanel(navButton);
+		});
 	}
 
 	@Subscribe

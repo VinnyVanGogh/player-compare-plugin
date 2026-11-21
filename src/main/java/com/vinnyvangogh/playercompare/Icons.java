@@ -82,9 +82,46 @@ final class Icons
 		return img;
 	}
 
+	/** The clue scroll icon, from RuneLite's scroll teleport sprite. */
 	static BufferedImage clue()
 	{
-		return badge("C", new Color(0xC8B27A));
+		return load("clue", "C", new Color(0xC8B27A));
+	}
+
+	/** The boss icon, from RuneLite's skull sceptre sprite. */
+	static BufferedImage boss()
+	{
+		return load("boss", "B", new Color(0xB03A3A));
+	}
+
+	/** A die, drawn: RuneLite ships no minigame icon. */
+	static BufferedImage minigame()
+	{
+		BufferedImage img = new BufferedImage(SIZE, SIZE, BufferedImage.TYPE_INT_ARGB);
+		Graphics2D g = img.createGraphics();
+		try
+		{
+			g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+			g.setColor(new Color(0xE8E8E8));
+			g.fillRoundRect(1, 1, SIZE - 2, SIZE - 2, 5, 5);
+			g.setColor(new Color(0x2B2B2B));
+			int[][] dots = {{4, 4}, {10, 4}, {7, 7}, {4, 10}, {10, 10}};
+			for (int[] d : dots)
+			{
+				g.fillOval(d[0], d[1], 3, 3);
+			}
+		}
+		finally
+		{
+			g.dispose();
+		}
+		return img;
+	}
+
+	/** Statistics icon for the Skilling tab: RuneLite's Overall sprite. */
+	static BufferedImage skilling()
+	{
+		return load("overall", "Σ", new Color(0xC8B27A));
 	}
 
 	/** A rounded square with up to three letters, for anything with no bundled icon. */
