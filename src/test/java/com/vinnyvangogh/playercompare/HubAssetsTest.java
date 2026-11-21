@@ -161,7 +161,6 @@ public class HubAssetsTest
 			List<JComboBox<?>> sides = comboBoxes(panel);
 			sides.get(0).setSelectedItem("You");
 			sides.get(1).setSelectedItem("GIM2");
-			sides.get(2).setSelectedItem("GIM3");
 		});
 		flush();
 

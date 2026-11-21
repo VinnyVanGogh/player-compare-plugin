@@ -14,8 +14,10 @@ Adds a side panel with two tabs. The row of icons at the top picks which
 hiscores to read: Normal, Ironman, Hardcore, Ultimate (and Group Ironman where
 your client has it), like the base Hiscores plugin.
 
-**Compare.** Pick up to three players: you, someone from your friends list or
-clan chat, or type any name and press Enter. As soon as two are picked you get
+**Compare.** Two players side by side, and a **+** for a third: you, someone
+from your friends list or clan chat, or type any name and press Enter. Right-click
+*Compare* on a player in chat, your friends list, the clan lists or the world
+opens the panel with that player picked. As soon as two are picked you get
 one table of every skill, boss or activity the hiscores have for them, with the
 highest number tinted in that player's colour. The icons above the table switch
 between Skilling, Bossing, Activities and Minigames. *All*, *Behind* and
@@ -59,8 +61,10 @@ and nothing is saved to disk.
 - **Minigames are listed under Activities**, as RuneLite's hiscores do.
 - **Your clan list is the clan chat you are in** when the panel reads it; use
   *Lists* after joining or leaving.
-- Never looks up nearby players, never shows PvP information, and has no
-  right-click entry.
+- Never looks up nearby players and never shows PvP information. The
+  right-click **Compare** entry (chat, friends list, clan lists, players in the
+  world) works like the Hiscores plugin's *Lookup*: it only opens the panel and
+  looks up that one name when you click it. Each place has its own setting.
 
 Building and setup: [SETUP.md](SETUP.md).
 
