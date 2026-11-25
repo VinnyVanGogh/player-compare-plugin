@@ -19,6 +19,7 @@ import net.runelite.client.callback.ClientThread;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.game.SkillIconManager;
 import net.runelite.client.hiscore.HiscoreClient;
+import net.runelite.client.menus.MenuManager;
 import net.runelite.client.ui.ClientToolbar;
 import net.runelite.client.ui.NavigationButton;
 import org.junit.Before;
@@ -31,6 +32,8 @@ public class PluginLifecycleTest
 	private PlayerComparePlugin plugin;
 	private ClientToolbar toolbar;
 	private SkillIconManager icons;
+	private PlayerCompareConfig config;
+	private MenuManager menus;
 
 	@Before
 	public void setUp() throws Exception
@@ -39,7 +42,8 @@ public class PluginLifecycleTest
 		toolbar = mock(ClientToolbar.class);
 		icons = mock(SkillIconManager.class);
 		Client client = mock(Client.class);
-		PlayerCompareConfig config = mock(PlayerCompareConfig.class);
+		config = mock(PlayerCompareConfig.class);
+		menus = mock(MenuManager.class);
 
 		// Like the real client: no icon exists for OVERALL, and asking for it
 		// is what crashed startUp.
@@ -56,6 +60,26 @@ public class PluginLifecycleTest
 		set("skillIconManager", icons);
 		set("hiscoreClient", mock(HiscoreClient.class));
 		set("executor", mock(ScheduledExecutorService.class));
+		set("menuManager", menus);
+	}
+
+	@Test
+	public void worldPlayerOptionFollowsTheSetting() throws Exception
+	{
+		when(config.comparePlayers()).thenReturn(true);
+		plugin.startUp();
+		verify(menus).addPlayerMenuItem("Compare");
+
+		plugin.shutDown();
+		verify(menus, org.mockito.Mockito.atLeastOnce()).removePlayerMenuItem("Compare");
+	}
+
+	@Test
+	public void worldPlayerOptionIsNotAddedWhenSwitchedOff() throws Exception
+	{
+		when(config.comparePlayers()).thenReturn(false);
+		plugin.startUp();
+		verify(menus, never()).addPlayerMenuItem(any());
 	}
 
 	private void set(String field, Object value) throws Exception

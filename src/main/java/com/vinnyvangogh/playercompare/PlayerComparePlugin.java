@@ -9,11 +9,20 @@ import java.util.Map;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import javax.inject.Inject;
+import javax.inject.Named;
 import javax.swing.SwingUtilities;
 import lombok.extern.slf4j.Slf4j;
+import net.runelite.api.ChatMessageType;
 import net.runelite.api.Client;
 import net.runelite.api.Friend;
 import net.runelite.api.GameState;
+import net.runelite.api.MenuAction;
+import net.runelite.api.Player;
+import net.runelite.api.events.MenuEntryAdded;
+import net.runelite.api.events.MenuOptionClicked;
+import net.runelite.api.gameval.InterfaceID;
+import net.runelite.api.widgets.WidgetUtil;
+import net.runelite.client.menus.MenuManager;
 import net.runelite.api.Skill;
 import net.runelite.api.clan.ClanChannel;
 import net.runelite.api.clan.ClanChannelMember;
@@ -23,6 +32,8 @@ import net.runelite.client.callback.ClientThread;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.events.ConfigChanged;
+import net.runelite.client.chat.ChatMessageManager;
+import net.runelite.client.chat.QueuedMessage;
 import net.runelite.client.game.SkillIconManager;
 import net.runelite.client.hiscore.HiscoreClient;
 import net.runelite.client.hiscore.HiscoreResult;
@@ -57,6 +68,14 @@ public class PlayerComparePlugin extends Plugin
 	private static final long TTL_MS = TimeUnit.MINUTES.toMillis(10);
 	private static final int MAX_CACHED = 200;
 
+	private static final String COMPARE = "Compare";
+	/** The player options the base Hiscores plugin puts its "Lookup" after. */
+	private static final java.util.Set<String> AFTER_OPTIONS =
+		java.util.Set.of("Message", "Add ignore", "Remove friend", "Delete", "Kick User");
+
+	@Inject
+	private MenuManager menuManager;
+
 	@Inject
 	private Client client;
 
@@ -80,6 +99,16 @@ public class PlayerComparePlugin extends Plugin
 
 	@Inject
 	private ScheduledExecutorService executor;
+
+	@Inject
+	private ChatMessageManager chatMessageManager;
+
+	@Inject
+	@Named("developerMode")
+	private boolean developerMode;
+
+	/** Notes show once per client session, not on every relog. */
+	private boolean notesShownThisSession;
 
 	private LookupService lookups;
 	private PlayerComparePanel panel;
@@ -121,6 +150,7 @@ public class PlayerComparePlugin extends Plugin
 			.panel(panel)
 			.build();
 		clientToolbar.addNavigation(navButton);
+		syncPlayerOption();
 
 		refreshRoster();
 	}
@@ -128,6 +158,7 @@ public class PlayerComparePlugin extends Plugin
 	@Override
 	protected void shutDown()
 	{
+		menuManager.removePlayerMenuItem(COMPARE);
 		if (navButton != null)
 		{
 			clientToolbar.removeNavigation(navButton);
@@ -137,6 +168,7 @@ public class PlayerComparePlugin extends Plugin
 		{
 			lookups.close();
 		}
+		notesShownThisSession = false;
 		panel = null;
 		navButton = null;
 		lookups = null;
@@ -220,6 +252,32 @@ public class PlayerComparePlugin extends Plugin
 		}
 	}
 
+	/** Prints the "what's new" notes in chat once after an update (every login in a dev build). */
+	private void showUpdateNotes()
+	{
+		if (!config.showUpdateNotes())
+		{
+			return;
+		}
+		String lastSeen = config.lastUpdateNotes();
+		List<String> lines = UpdateNotes.pending(lastSeen, developerMode);
+		if (lines.isEmpty())
+		{
+			return;
+		}
+		for (String line : lines)
+		{
+			chatMessageManager.queue(QueuedMessage.builder()
+				.type(ChatMessageType.CONSOLE)
+				.runeLiteFormattedMessage(line)
+				.build());
+		}
+		if (UpdateNotes.shouldRecord(lastSeen, developerMode))
+		{
+			configManager.setConfiguration(PlayerCompareConfig.GROUP, PlayerCompareConfig.LAST_NOTES_KEY, UpdateNotes.VERSION);
+		}
+	}
+
 	@Subscribe
 	public void onGameStateChanged(GameStateChanged event)
 	{
@@ -227,6 +285,101 @@ public class PlayerComparePlugin extends Plugin
 		{
 			refreshRoster();
 		}
+		if (event.getGameState() == GameState.LOGGED_IN && !notesShownThisSession)
+		{
+			notesShownThisSession = true;
+			showUpdateNotes();
+		}
+	}
+
+	/**
+	 * Right-click "Compare" on another player. The entry only exists so a click
+	 * can hand that one name to this plugin's own panel (MenuAction.RUNELITE);
+	 * nothing is looked up until the player clicks it, and no player is read
+	 * from the scene except the one whose menu is open.
+	 */
+	@Subscribe
+	public void onMenuEntryAdded(MenuEntryAdded event)
+	{
+		// Same hooks as the base Hiscores plugin's "Lookup": the entry sits next
+		// to the player options of chat lines, the friends list and the clan lists.
+		if (!AFTER_OPTIONS.contains(event.getOption()))
+		{
+			return;
+		}
+		int component = event.getActionParam1();
+		if (!locationEnabled(WidgetUtil.componentToInterface(component), component))
+		{
+			return;
+		}
+		String name = PlayerName.fromMenuTarget(event.getTarget());
+		if (name == null)
+		{
+			return;
+		}
+		client.createMenuEntry(-2)
+			.setOption(COMPARE)
+			.setTarget(event.getTarget())
+			.setType(MenuAction.RUNELITE)
+			.onClick(e -> compare(name));
+	}
+
+	/** Chat, friends list or clan lists, each behind its own setting. */
+	private boolean locationEnabled(int group, int component)
+	{
+		switch (group)
+		{
+			case InterfaceID.CHATBOX:
+			case InterfaceID.PM_CHAT:
+			case InterfaceID.CHATCHANNEL_CURRENT:
+				return config.compareInChat();
+			case InterfaceID.FRIENDS:
+				return config.compareInFriends();
+			default:
+				return config.compareInClan()
+					&& (component == InterfaceID.ClansSidepanel.PLAYERLIST
+					|| component == InterfaceID.ClansGuestSidepanel.PLAYERLIST);
+		}
+	}
+
+	/** Players in the world: the client's own player menu mechanism, as the base Hiscores plugin does. */
+	@Subscribe
+	public void onMenuOptionClicked(MenuOptionClicked event)
+	{
+		if (event.getMenuAction() != MenuAction.RUNELITE_PLAYER || !COMPARE.equals(event.getMenuOption()))
+		{
+			return;
+		}
+		Player player = event.getMenuEntry().getPlayer();
+		String name = player == null ? null : PlayerName.normalize(player.getName());
+		if (name != null)
+		{
+			compare(name);
+		}
+	}
+
+	/** Adds or removes the world-player entry to match the setting. */
+	private void syncPlayerOption()
+	{
+		menuManager.removePlayerMenuItem(COMPARE);
+		if (config.comparePlayers())
+		{
+			menuManager.addPlayerMenuItem(COMPARE);
+		}
+	}
+
+	private void compare(String name)
+	{
+		PlayerComparePanel p = panel;
+		if (p == null)
+		{
+			return;
+		}
+		SwingUtilities.invokeLater(() ->
+		{
+			p.compareWith(name);
+			clientToolbar.openPanel(navButton);
+		});
 	}
 
 	@Subscribe
@@ -238,6 +391,10 @@ public class PlayerComparePlugin extends Plugin
 	@Subscribe
 	public void onConfigChanged(ConfigChanged event)
 	{
+		if (PlayerCompareConfig.GROUP.equals(event.getGroup()))
+		{
+			syncPlayerOption();
+		}
 		if (PlayerCompareConfig.GROUP.equals(event.getGroup()) && panel != null)
 		{
 			SwingUtilities.invokeLater(() -> panel.onConfigChanged());

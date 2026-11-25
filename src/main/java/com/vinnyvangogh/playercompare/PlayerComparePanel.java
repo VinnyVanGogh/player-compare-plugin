@@ -56,6 +56,7 @@ class PlayerComparePanel extends PluginPanel
 	private static final int SLOTS = 3;
 	private static final int ICON_COL = 22;
 	private static final int NAME_COL = 84;
+	private static final int PANEL_WIDTH = 217;
 
 	private enum Diff
 	{
@@ -78,19 +79,24 @@ class PlayerComparePanel extends PluginPanel
 	private final BufferedImage combatIcon = Icons.load("combat", "CB", new Color(0xB03A3A));
 	private final BufferedImage clueIcon = Icons.clue();
 
-	private HiscoreEndpoint endpoint = HiscoreEndpoint.NORMAL;
+	/** The manual override; null means detect each player's account type. */
+	private HiscoreEndpoint endpoint;
+	private final Map<String, HiscoreEndpoint> known = new java.util.concurrent.ConcurrentHashMap<>();
 	private Roster roster = Roster.EMPTY;
 	private Map<String, Integer> selfLevels = new LinkedHashMap<>();
 	private boolean suppress;
 
 	// Compare tab
 	private final List<JComboBox<String>> sides = new ArrayList<>();
+	private JPanel thirdLine;
+	private JButton addThird;
 	private final JLabel compareStatus = small(new JLabel(" "), TINY);
 	private final JPanel compareRows = new JPanel(new GridBagLayout());
 	private Metric.Category compareCategory = Metric.Category.SKILLS;
 	private Diff diff = Diff.ALL;
+	private final Map<Diff, JToggleButton> diffButtons = new LinkedHashMap<>();
 	private List<PlayerStats> compared = new ArrayList<>();
-	private HiscoreEndpoint comparedEndpoint = HiscoreEndpoint.NORMAL;
+	private List<HiscoreEndpoint> comparedEndpoints = new ArrayList<>();
 
 	// Leaderboard tab
 	private final JComboBox<SourceMode> sourceBox = small(new JComboBox<>(SourceMode.values()), TEXT);
@@ -171,15 +177,28 @@ class PlayerComparePanel extends PluginPanel
 				offered.add(e);
 			}
 		}
-		JPanel row = new JPanel(new GridLayout(1, Math.max(1, offered.size()), 2, 0));
+		JPanel row = new JPanel(new GridLayout(1, offered.size() + 1, 2, 0));
 		ButtonGroup group = new ButtonGroup();
+		JToggleButton auto = small(new JToggleButton("Auto"), TINY);
+		auto.setToolTipText("Detect each player's account type (override with an icon)");
+		auto.setMargin(new Insets(1, 1, 1, 1));
+		auto.setFocusable(false);
+		auto.setSelected(true);
+		auto.addActionListener(ev ->
+		{
+			endpoint = null;
+			loaded.clear();
+			renderBoard();
+			autoCompare(false);
+		});
+		group.add(auto);
+		row.add(auto);
 		for (HiscoreEndpoint e : offered)
 		{
 			JToggleButton b = new JToggleButton(new ImageIcon(Icons.account(e.name())));
 			b.setToolTipText("Hiscores: " + endpointLabel(e));
 			b.setMargin(new Insets(1, 1, 1, 1));
 			b.setFocusable(false);
-			b.setSelected(e == endpoint);
 			b.addActionListener(ev ->
 			{
 				endpoint = e;
@@ -275,7 +294,7 @@ class PlayerComparePanel extends PluginPanel
 		{
 			JComboBox<String> box = small(new JComboBox<>(), TEXT);
 			box.setEditable(true);
-			box.setToolTipText("Player " + (i + 1) + (i == SLOTS - 1 ? " (optional)" : "")
+			box.setToolTipText("Player " + (i + 1)
 				+ ": you, a friend or clan member, or type a name and press Enter");
 			box.addActionListener(e -> autoCompare(false));
 			sides.add(box);
@@ -286,15 +305,31 @@ class PlayerComparePanel extends PluginPanel
 			line.add(num, BorderLayout.WEST);
 			line.add(box, BorderLayout.CENTER);
 			form.add(line);
+			if (i == SLOTS - 1)
+			{
+				JButton drop = small(new JButton("-"), TINY);
+				drop.setMargin(new Insets(1, 4, 1, 4));
+				drop.setFocusable(false);
+				drop.setToolTipText("Remove the third player");
+				drop.addActionListener(e -> setThirdVisible(false));
+				line.add(drop, BorderLayout.EAST);
+				thirdLine = line;
+				thirdLine.setVisible(false);
+				addThird = small(new JButton("+ Add a third player"), TINY);
+				addThird.setMargin(new Insets(1, 4, 1, 4));
+				addThird.setFocusable(false);
+				addThird.addActionListener(e -> setThirdVisible(true));
+				form.add(addThird);
+			}
 			form.add(Box.createVerticalStrut(2));
 		}
 
 		// Category icon tabs.
 		JPanel cats = new JPanel(new GridLayout(1, 4, 2, 0));
 		ButtonGroup catGroup = new ButtonGroup();
-		String[] labels = {"Skilling", "Bossing", "Activities", "Minigames"};
+		String[] labels = {"Skilling", "Bossing", "Clues and activities", "Minigames"};
 		Metric.Category[] values = {Metric.Category.SKILLS, Metric.Category.BOSSES, Metric.Category.ACTIVITIES, Metric.Category.MINIGAMES};
-		BufferedImage[] catIcons = {overallIcon, Icons.badge("B", new Color(0xB03A3A)), clueIcon, Icons.badge("M", new Color(0x4F8FBF))};
+		BufferedImage[] catIcons = {Icons.skilling(), Icons.boss(), clueIcon, Icons.minigame()};
 		for (int i = 0; i < values.length; i++)
 		{
 			Metric.Category c = values[i];
@@ -330,6 +365,7 @@ class PlayerComparePanel extends PluginPanel
 				diff = d;
 				renderCompare();
 			});
+			diffButtons.put(d, b);
 			diffGroup.add(b);
 			filters.add(b);
 		}
@@ -349,6 +385,79 @@ class PlayerComparePanel extends PluginPanel
 		rowsHolder.add(compareRows, BorderLayout.NORTH);
 		p.add(rowsHolder, BorderLayout.CENTER);
 		return p;
+	}
+
+	/** Compare is 1-to-1 by default; the "+" button reveals a third slot, "-" clears and hides it. */
+	private void setThirdVisible(boolean visible)
+	{
+		thirdLine.setVisible(visible);
+		addThird.setVisible(!visible);
+		if (!visible)
+		{
+			suppress = true;
+			try
+			{
+				sides.get(SLOTS - 1).setSelectedItem("");
+			}
+			finally
+			{
+				suppress = false;
+			}
+			autoCompare(false);
+		}
+		revalidate();
+		repaint();
+	}
+
+	/**
+	 * Event thread. The right-click "Compare" entry: you on the left, the
+	 * clicked player on the right. If you are already comparing two other
+	 * players, the clicked one fills (and reveals) the third slot instead.
+	 */
+	void compareWith(String rawName)
+	{
+		String name = PlayerName.normalize(rawName);
+		if (name == null)
+		{
+			return;
+		}
+		for (JComboBox<String> box : sides)
+		{
+			String have = selected(box);
+			if (have != null && PlayerName.key(have.trim()).equals(PlayerName.key(name)))
+			{
+				autoCompare(false);
+				return;
+			}
+		}
+		suppress = true;
+		try
+		{
+			int slot = slotFor(selected(sides.get(1)), selected(sides.get(2)), thirdLine.isVisible());
+			String first = selected(sides.get(0));
+			if (roster.self != null && (first == null || first.trim().isEmpty()))
+			{
+				sides.get(0).setSelectedItem(YOU);
+			}
+			sides.get(slot).setSelectedItem(name);
+		}
+		finally
+		{
+			suppress = false;
+		}
+		revalidate();
+		autoCompare(false);
+	}
+
+	/**
+	 * Which slot a right-clicked name goes in: the second (1-to-1), unless the
+	 * player has opened the third slot and it is empty while the second is full.
+	 */
+	static int slotFor(String second, String third, boolean thirdShown)
+	{
+		boolean secondSet = second != null && !second.trim().isEmpty();
+		boolean thirdSet = third != null && !third.trim().isEmpty();
+		return thirdShown && secondSet && !thirdSet ? 2 : 1;
 	}
 
 	/** Resolves a side to a normalised name; "You" is the logged-in player. Null (with a message) when it cannot be. */
@@ -402,12 +511,14 @@ class PlayerComparePanel extends PluginPanel
 			compareStatus.setText("Pick two or more players.");
 			return;
 		}
-		HiscoreEndpoint ep = endpoint;
+		HiscoreEndpoint override = endpoint;
 		compareStatus.setText("Looking up " + names.size() + " players...");
-		List<CompletableFuture<PlayerStats>> futures = new ArrayList<>();
+		List<CompletableFuture<AccountDetector.Found>> futures = new ArrayList<>();
 		for (String n : names)
 		{
-			futures.add(lookups.lookup(n, ep, force));
+			futures.add(override == null
+				? AccountDetector.detect(lookups, n, known, force)
+				: lookups.lookup(n, override, force).thenApply(s -> new AccountDetector.Found(s, override)));
 		}
 		CompletableFuture.allOf(futures.toArray(new CompletableFuture<?>[0])).whenComplete((v, err) -> SwingUtilities.invokeLater(() ->
 		{
@@ -426,15 +537,17 @@ class PlayerComparePanel extends PluginPanel
 				return;
 			}
 			List<PlayerStats> stats = new ArrayList<>();
+			List<HiscoreEndpoint> eps = new ArrayList<>();
 			long oldest = Long.MAX_VALUE;
-			for (CompletableFuture<PlayerStats> f : futures)
+			for (CompletableFuture<AccountDetector.Found> f : futures)
 			{
-				PlayerStats s = f.join();
-				stats.add(s);
-				oldest = Math.min(oldest, s.fetchedAtMs());
+				AccountDetector.Found found = f.join();
+				stats.add(found.stats);
+				eps.add(found.endpoint);
+				oldest = Math.min(oldest, found.stats.fetchedAtMs());
 			}
 			compared = stats;
-			comparedEndpoint = ep;
+			comparedEndpoints = eps;
 			compareStatus.setText("updated " + Fmt.age(System.currentTimeMillis() - oldest));
 			renderCompare();
 		}));
@@ -466,21 +579,40 @@ class PlayerComparePanel extends PluginPanel
 		int n = players.size();
 		if (n < 2)
 		{
+			diffButtons.get(Diff.BEHIND).setText(Diff.BEHIND.label);
+			diffButtons.get(Diff.AHEAD).setText(Diff.AHEAD.label);
 			compareRows.revalidate();
 			compareRows.repaint();
 			return;
 		}
 		boolean skilling = compareCategory == Metric.Category.SKILLS;
 		int row = 0;
+		int behindCount = 0;
+		int aheadCount = 0;
+		for (Metric m : Metric.in(compareCategory))
+		{
+			long[] scores = new long[n];
+			for (int i = 0; i < n; i++)
+			{
+				scores[i] = m.score(players.get(i));
+			}
+			behindCount += Comparison.behind(scores) ? 1 : 0;
+			aheadCount += Comparison.ahead(scores) ? 1 : 0;
+		}
+		diffButtons.get(Diff.BEHIND).setText("Behind " + behindCount);
+		diffButtons.get(Diff.AHEAD).setText("Ahead " + aheadCount);
 
 		cellAt(new JLabel(), 0, row, skilling ? ICON_COL : NAME_COL, false);
 		for (int i = 0; i < n; i++)
 		{
 			String full = players.get(i).name();
-			JLabel head = small(new JLabel(clip(full, 5), new ImageIcon(Icons.account(comparedEndpoint.name())), SwingConstants.LEFT), TINY);
+			HiscoreEndpoint ep = i < comparedEndpoints.size() ? comparedEndpoints.get(i) : HiscoreEndpoint.NORMAL;
+			JLabel head = new JLabel("", new ImageIcon(Icons.account(ep.name())), SwingConstants.LEFT);
 			head.setIconTextGap(2);
 			head.setForeground(Palette.colourFor(i));
-			head.setToolTipText(full);
+			head.setToolTipText(full + " (" + endpointLabel(ep) + ")");
+			int avail = (PANEL_WIDTH - ICON_COL) / n - Icons.SIZE - 6;
+			headerText(head, full, avail);
 			cellAt(head, i + 1, row, 0, true);
 		}
 		row++;
@@ -543,6 +675,41 @@ class PlayerComparePanel extends PluginPanel
 		compareRows.repaint();
 	}
 
+	/** Shows the whole name: one line if it fits, else two lines at a space, else a smaller font. */
+	private static void headerText(JLabel head, String name, int avail)
+	{
+		java.awt.Font base = head.getFont().deriveFont(TINY);
+		head.setFont(base);
+		if (head.getFontMetrics(base).stringWidth(name) <= avail)
+		{
+			head.setText(name);
+			return;
+		}
+		int space = name.indexOf(' ', name.length() / 2 - 2);
+		if (space < 0)
+		{
+			space = name.lastIndexOf(' ');
+		}
+		if (space > 0)
+		{
+			head.setText("<html>" + esc(name.substring(0, space)) + "<br>" + esc(name.substring(space + 1)) + "</html>");
+			head.setPreferredSize(new Dimension(0, 28));
+			return;
+		}
+		java.awt.Font f = base;
+		while (f.getSize2D() > 7f && head.getFontMetrics(f).stringWidth(name) > avail)
+		{
+			f = f.deriveFont(f.getSize2D() - 1f);
+		}
+		head.setFont(f);
+		head.setText(name);
+	}
+
+	private static String esc(String s)
+	{
+		return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+	}
+
 	private void cellAt(JComponent comp, int col, int row, int fixedWidth, boolean grow)
 	{
 		GridBagConstraints c = new GridBagConstraints();
@@ -552,8 +719,9 @@ class PlayerComparePanel extends PluginPanel
 		c.weightx = grow ? 1 : 0;
 		c.insets = new Insets(1, 1, 1, 1);
 		// Zero minimum width: a cell shrinks (and clips) rather than pushing the panel wider.
-		comp.setMinimumSize(new Dimension(0, 16));
-		comp.setPreferredSize(new Dimension(fixedWidth, 16));
+		int height = Math.max(16, comp.isPreferredSizeSet() ? comp.getPreferredSize().height : 16);
+		comp.setMinimumSize(new Dimension(0, height));
+		comp.setPreferredSize(new Dimension(fixedWidth, height));
 		compareRows.add(comp, c);
 	}
 
@@ -810,7 +978,8 @@ class PlayerComparePanel extends PluginPanel
 			boardStatus.setText("Nothing to load.");
 			return;
 		}
-		HiscoreEndpoint ep = endpoint;
+		// The Normal hiscores list every account type, so the board needs no detection.
+		HiscoreEndpoint ep = endpoint == null ? HiscoreEndpoint.NORMAL : endpoint;
 		Consumer<String> missing = n -> boardStatus.setText(failure(n));
 		for (String n : wanted)
 		{

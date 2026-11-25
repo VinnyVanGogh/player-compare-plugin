@@ -61,7 +61,7 @@ allowed. A feature with no precedent and no clean rule is not a feature yet.
 | Look up any player by name, compare against you or anyone | Third-party client guidelines: no scouting players | **Allowed.** The base client Hiscores plugin looks up any name (panel box and menu Lookup). Data only from the official hiscores through RuneLite's `HiscoreClient`; no other HTTP, no new HTTP client. |
 | Endpoint picker (Normal / Ironman / HCIM / UIM / GIM) | none | Same as the base Hiscores plugin's endpoint picker. |
 | Friends and clan leaderboards | Player-group summaries / PvP scouting | **Allowed, no exact precedent.** Outside every rule because it uses only the player's own friends and clan names plus public hiscores, shown to that player. |
-| Optional right-click "Compare" | Menu-entry rules | **Not built**: allowed only with an exact match to the base "Lookup" entry; see "What this plugin is not". |
+| Right-click "Compare" on a player (Board task-87232dff) | Menu-entry rules (R24) | **Built, precedent unconfirmed from source.** Same shape as the base Hiscores "Lookup": a `MenuAction.RUNELITE` entry for the plugin's own UI, one name, user click only, no auto-lookup. Added next to "Trade with" on scene players. Must be checked in game; if Hub review wants an exact match with `HiscorePlugin`, copy its menu handling. |
 
 Hard limits that keep the friends/clan feature inside the verdict:
 
