@@ -7,7 +7,9 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 import javax.inject.Inject;
 import javax.inject.Named;
 import javax.swing.SwingUtilities;
@@ -30,8 +32,11 @@ import net.runelite.api.events.ClanChannelChanged;
 import net.runelite.api.events.GameStateChanged;
 import net.runelite.client.callback.ClientThread;
 import net.runelite.client.config.ConfigManager;
+import net.runelite.client.eventbus.EventBus;
 import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.events.ConfigChanged;
+import net.runelite.client.events.PluginMessage;
+import net.runelite.client.game.ItemManager;
 import net.runelite.client.chat.ChatMessageManager;
 import net.runelite.client.chat.QueuedMessage;
 import net.runelite.client.game.SkillIconManager;
@@ -52,6 +57,11 @@ import net.runelite.client.ui.NavigationButton;
  * picked or loaded themselves, one at a time through {@link LookupService}.
  * Nothing is looked up automatically, no other player in the scene is ever
  * read, and nothing is stored or sent anywhere.
+ *
+ * <p>Group tab: when the GIM Utilities plugin is on, it hands this plugin its
+ * group's shared figures in-process over RuneLite's PluginMessage
+ * (docs/contracts/player-compare-group-v1.md). The only lookups it adds are
+ * the group-vs-group button's, through the same {@link HiscoreClient}.
  */
 @Slf4j
 @PluginDescriptor(
@@ -107,6 +117,22 @@ public class PlayerComparePlugin extends Plugin
 	@Named("developerMode")
 	private boolean developerMode;
 
+	@Inject
+	private EventBus eventBus;
+
+	@Inject
+	private ItemManager itemManager;
+
+	/** How often the open Group tab asks GIM Utilities for fresh figures (player-compare-group-v1: at most 5s). */
+	private static final long GROUP_POLL_SECONDS = 5;
+
+	private GroupTab groupTab;
+	private ScheduledFuture<?> groupPoll;
+	/** The last snapshot GIM Utilities sent; null before the first and after its bye. */
+	private volatile GroupSnapshot groupSnapshot;
+	/** One request soon after start-up, in case GIM's answer to our ready came before we were on the bus. */
+	private volatile boolean firstRequestPending;
+
 	/** Notes show once per client session, not on every relog. */
 	private boolean notesShownThisSession;
 
@@ -153,11 +179,151 @@ public class PlayerComparePlugin extends Plugin
 		syncPlayerOption();
 
 		refreshRoster();
+		startGroup();
+	}
+
+	// ----------------------------------------------------------- group source (GIM Utilities)
+
+	/**
+	 * The Group tab and its half of player-compare-group-v1: say ready (GIM answers with a snapshot), then ask
+	 * again whenever the tab is in view. Nothing here touches the network except the group-vs-group button.
+	 */
+	private void startGroup()
+	{
+		migrateGroupSettings();
+		groupTab = new GroupTab(new GroupTab.Actions()
+		{
+			@Override
+			public void benefit(int itemId, List<BenefitFinder.Member> members, Consumer<BenefitFinder.Outcome> done)
+			{
+				ItemBenefit.Settings settings = ItemBenefit.Settings.parse(config.compareStats(),
+					config.compareCategories());
+				clientThread.invokeLater(() -> done.accept(BenefitFinder.runId(itemId,
+					GroupSupport.source(itemManager), members, settings)));
+			}
+
+			@Override
+			public void searchItems(String query, Consumer<List<GroupTab.Hit>> done)
+			{
+				clientThread.invokeLater(() -> done.accept(GroupSupport.search(itemManager, query)));
+			}
+
+			@Override
+			public void groupExperience(List<String> names, Consumer<Map<String, Long>> done)
+			{
+				GroupSupport.groupExperience(hiscoreClient, names, done);
+			}
+		}, skillIconManager);
+		panel.addGroupTab(groupTab.component(), this::requestGroup);
+		firstRequestPending = true;
+		sendGroup(GroupBridge.READY, GroupBridge.ready(UpdateNotes.VERSION));
+		groupPoll = executor.scheduleWithFixedDelay(this::pollGroup, GROUP_POLL_SECONDS, GROUP_POLL_SECONDS,
+			TimeUnit.SECONDS);
+	}
+
+	private void stopGroup()
+	{
+		if (groupPoll != null)
+		{
+			groupPoll.cancel(false);
+		}
+		if (groupTab != null)
+		{
+			sendGroup(GroupBridge.BYE, GroupBridge.bye());
+		}
+		groupPoll = null;
+		groupTab = null;
+		groupSnapshot = null;
+	}
+
+	/** Copies the two Group settings from GIM Utilities' group once, read only, when ours were never set. */
+	private void migrateGroupSettings()
+	{
+		for (String key : new String[]{PlayerCompareConfig.GROUP_STATS_KEY, PlayerCompareConfig.GROUP_CATEGORIES_KEY})
+		{
+			if (configManager.getConfiguration(PlayerCompareConfig.GROUP, key) != null)
+			{
+				continue;
+			}
+			String old = configManager.getConfiguration(PlayerCompareConfig.GIM_GROUP, key);
+			if (old != null && !old.trim().isEmpty())
+			{
+				configManager.setConfiguration(PlayerCompareConfig.GROUP, key, old.trim());
+			}
+		}
+	}
+
+	private void sendGroup(String name, Map<String, Object> data)
+	{
+		if (eventBus != null)
+		{
+			eventBus.post(GroupBridge.message(name, data));
+		}
+	}
+
+	/** The Group tab came into view (Swing thread): ask GIM for fresh figures now. */
+	private void requestGroup()
+	{
+		sendGroup(GroupBridge.REQUEST, GroupBridge.request());
+	}
+
+	/** Every few seconds on the executor: ask again while the tab is in view, and once after start-up. */
+	private void pollGroup()
+	{
+		PlayerComparePanel p = panel;
+		boolean first = firstRequestPending && groupSnapshot == null;
+		firstRequestPending = false;
+		if (first || p != null && p.groupVisible())
+		{
+			requestGroup();
+		}
+	}
+
+	@Subscribe
+	public void onPluginMessage(PluginMessage message)
+	{
+		GroupBridge.Kind kind = GroupBridge.kind(message);
+		GroupTab tab = groupTab;
+		if (kind == GroupBridge.Kind.IGNORE || tab == null)
+		{
+			return;
+		}
+		switch (kind)
+		{
+			case HELLO:
+				sendGroup(GroupBridge.READY, GroupBridge.ready(UpdateNotes.VERSION));
+				break;
+			case SNAPSHOT:
+				// Copied off the bus thread's maps here, drawn on Swing.
+				GroupSnapshot s = GroupSnapshot.parse(message.getData());
+				groupSnapshot = s;
+				GroupTab.View view = GroupTab.View.of(s);
+				SwingUtilities.invokeLater(() -> tab.setView(view));
+				break;
+			case OPEN:
+				SwingUtilities.invokeLater(() ->
+				{
+					PlayerComparePanel p = panel;
+					if (p != null && navButton != null)
+					{
+						p.showGroupTab();
+						clientToolbar.openPanel(navButton);
+					}
+				});
+				break;
+			case BYE:
+				groupSnapshot = null;
+				SwingUtilities.invokeLater(() -> tab.setView(GroupTab.View.note(GroupTab.GIM_OFF)));
+				break;
+			default:
+				break;
+		}
 	}
 
 	@Override
 	protected void shutDown()
 	{
+		stopGroup();
 		menuManager.removePlayerMenuItem(COMPARE);
 		if (navButton != null)
 		{

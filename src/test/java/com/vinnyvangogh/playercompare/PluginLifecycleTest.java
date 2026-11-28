@@ -17,6 +17,8 @@ import net.runelite.api.Client;
 import net.runelite.api.Skill;
 import net.runelite.client.callback.ClientThread;
 import net.runelite.client.config.ConfigManager;
+import net.runelite.client.eventbus.EventBus;
+import net.runelite.client.events.PluginMessage;
 import net.runelite.client.game.SkillIconManager;
 import net.runelite.client.hiscore.HiscoreClient;
 import net.runelite.client.menus.MenuManager;
@@ -61,6 +63,72 @@ public class PluginLifecycleTest
 		set("hiscoreClient", mock(HiscoreClient.class));
 		set("executor", mock(ScheduledExecutorService.class));
 		set("menuManager", menus);
+		bus = mock(EventBus.class);
+		gimConfig = mock(ConfigManager.class);
+		set("eventBus", bus);
+		set("configManager", gimConfig);
+	}
+
+	private EventBus bus;
+	private ConfigManager gimConfig;
+
+	private java.util.List<PluginMessage> posted()
+	{
+		ArgumentCaptor<Object> sent = ArgumentCaptor.forClass(Object.class);
+		verify(bus, org.mockito.Mockito.atLeast(0)).post(sent.capture());
+		java.util.List<PluginMessage> out = new java.util.ArrayList<>();
+		sent.getAllValues().forEach(o -> out.add((PluginMessage) o));
+		return out;
+	}
+
+	private static PluginMessage fromGim(String name)
+	{
+		java.util.Map<String, Object> data = new java.util.HashMap<>();
+		data.put("v", 1);
+		data.put("source", "gim-utilities");
+		return new PluginMessage("player-compare", name, data);
+	}
+
+	@Test
+	public void startUpSaysReadyAndShutDownSaysByeToGim() throws Exception
+	{
+		plugin.startUp();
+		java.util.List<PluginMessage> sent = posted();
+		assertEquals(1, sent.size());
+		assertEquals("player-compare", sent.get(0).getNamespace());
+		assertEquals("ready", sent.get(0).getName());
+		assertEquals("player-compare", sent.get(0).getData().get("source"));
+
+		plugin.shutDown();
+		sent = posted();
+		assertEquals("bye", sent.get(sent.size() - 1).getName());
+	}
+
+	@Test
+	public void gimsHelloIsAnsweredWithReadyAndOurOwnMessagesAreNot() throws Exception
+	{
+		plugin.startUp();
+		plugin.onPluginMessage(fromGim("hello"));
+		assertEquals(2, posted().size());
+		assertEquals("ready", posted().get(1).getName());
+
+		java.util.Map<String, Object> ours = new java.util.HashMap<>(fromGim("hello").getData());
+		ours.put("source", "player-compare");
+		plugin.onPluginMessage(new PluginMessage("player-compare", "hello", ours));
+		assertEquals("an echo of our own message is ignored", 2, posted().size());
+	}
+
+	@Test
+	public void gimsSettingsAreCopiedOnceReadOnlyWhenOursAreUnset() throws Exception
+	{
+		when(gimConfig.getConfiguration("gimutilities", "compareStats")).thenReturn("defence");
+		when(gimConfig.getConfiguration("player-compare", "compareCategories")).thenReturn("weapon");
+		when(gimConfig.getConfiguration("gimutilities", "compareCategories")).thenReturn("shield");
+		plugin.startUp();
+		verify(gimConfig).setConfiguration("player-compare", "compareStats", "defence");
+		verify(gimConfig, never()).setConfiguration(eq("player-compare"), eq("compareCategories"), any(String.class));
+		verify(gimConfig, never()).setConfiguration(eq("gimutilities"), any(String.class), any(String.class));
+		verify(gimConfig, never()).unsetConfiguration(eq("gimutilities"), any(String.class));
 	}
 
 	@Test

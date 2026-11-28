@@ -32,6 +32,28 @@ from a list. The buttons: *Load* looks up the names you selected (and you),
 *Next* loads the next page, *Stats* looks the loaded players up again, *Lists*
 re-reads your friends list and clan chat.
 
+### Group (with GIM Utilities)
+
+If you also run the **GIM Utilities** plugin, the **Group** tab compares your
+Group Ironman group: GIM Utilities decides who is in the group and what each
+member shares, and hands it to this plugin inside the client. GIM's own
+Compare tab has an *Open group compare* button that jumps here.
+
+- **Leaderboard**: a grid of skill tiles with the group's best in the leader's
+  colour; tap one to rank everyone. Bossing, Activities and Minigames list the
+  hiscore counts GIM Utilities has read.
+- **Compare**: two members side by side, with boss personal bests.
+- **Group**: your group's summed hiscore experience against another group's
+  (type up to 5 names). This is the only Group view that looks anything up,
+  and only when you press its button.
+- **Item**: search an item and see who in the group benefits most from it.
+- **Banked XP**: what each member's bank and inventory would give in
+  experience, and the group total with shared storage counted once.
+
+Each member keeps one colour everywhere, in GIM's member order. Anything a
+member has not shared shows `?` and never counts as a loss. Without GIM
+Utilities the tab just says there is no group.
+
 ## Data
 
 Everything comes from the **public OSRS hiscores**, through RuneLite's own
@@ -40,12 +62,19 @@ contacted. A name is looked up only when you pick or type it, or load it on the
 leaderboard; nothing is looked up on its own, nearby players are never read,
 and nothing is saved to disk.
 
+The Group tab's figures come from GIM Utilities inside the client (RuneLite's
+plugin messages), not from the internet. The item and banked-experience tables
+are bundled, from the Old School RuneScape Wiki; see
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
 ## Settings
 
 | Setting | Default | What it does |
 | --- | --- | --- |
 | Leaderboard from | Friends and clan | Whose names the leaderboard offers: friends, clan chat or both |
 | Players per load | 20 | How many players one *Next* press looks up (5 to 50) |
+| Group: Stats that count | all | Which stats *Item* adds up (copied once from GIM Utilities' setting) |
+| Group: Item categories | all | Which item slots *Item* ranks (copied once from GIM Utilities' setting) |
 
 ## Limitations
 
