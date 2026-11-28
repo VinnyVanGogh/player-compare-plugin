@@ -11,7 +11,6 @@ import java.awt.event.MouseEvent;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import javax.swing.BorderFactory;
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
@@ -151,7 +150,7 @@ final class GroupUi
 			{
 				out.write(buf, 0, n);
 			}
-			return new String(out.toByteArray(), StandardCharsets.UTF_8);
+			return out.toString("UTF-8");
 		}
 		catch (IOException e)
 		{
