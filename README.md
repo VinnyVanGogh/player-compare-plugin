@@ -10,7 +10,8 @@ The screenshots use made-up players (GIM1, GIM2, ...), not real accounts.
 
 ## What it shows
 
-Adds a side panel with two tabs. The row of icons at the top picks which
+Adds a side panel with three tabs: Compare, Leaderboard and Group (the Group
+tab is described below and needs the GIM Utilities plugin). The row of icons at the top picks which
 hiscores to read: Normal, Ironman, Hardcore, Ultimate (and Group Ironman where
 your client has it), like the base Hiscores plugin.
 
@@ -73,6 +74,11 @@ are bundled, from the Old School RuneScape Wiki; see
 | --- | --- | --- |
 | Leaderboard from | Friends and clan | Whose names the leaderboard offers: friends, clan chat or both |
 | Players per load | 20 | How many players one *Next* press looks up (5 to 50) |
+| Compare in chat | On | Adds a right-click *Compare* to player names in chat |
+| Compare in friends list | On | Adds *Compare* to names in your friends list |
+| Compare in clan | On | Adds *Compare* to names in the clan member lists |
+| Compare on players | On | Adds *Compare* when you right-click a player in the world |
+| Show update notes | On | Prints what's new in chat once after the plugin updates |
 | Group: Stats that count | all | Which stats *Item* adds up (copied once from GIM Utilities' setting) |
 | Group: Item categories | all | Which item slots *Item* ranks (copied once from GIM Utilities' setting) |
 
