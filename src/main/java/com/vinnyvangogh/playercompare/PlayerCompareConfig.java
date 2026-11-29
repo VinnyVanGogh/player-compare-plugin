@@ -3,6 +3,7 @@ package com.vinnyvangogh.playercompare;
 import net.runelite.client.config.Config;
 import net.runelite.client.config.ConfigGroup;
 import net.runelite.client.config.ConfigItem;
+import net.runelite.client.config.ConfigSection;
 import net.runelite.client.config.Range;
 
 /**
@@ -26,6 +27,16 @@ public interface PlayerCompareConfig extends Config
 
 	/** Frozen with the group: whether the "what's new" chat notes are shown. */
 	String SHOW_NOTES_KEY = "showUpdateNotes";
+
+	/**
+	 * Frozen with the group. Same names as GIM Utilities used, so the one-time copy from its group
+	 * ({@link #GIM_GROUP}, player-compare-group-v1 "Config migration") is key for key.
+	 */
+	String GROUP_STATS_KEY = "compareStats";
+	String GROUP_CATEGORIES_KEY = "compareCategories";
+
+	/** GIM Utilities' config group, read only, to copy the two Group settings above once. */
+	String GIM_GROUP = "gimutilities";
 
 	@ConfigItem(
 		keyName = SOURCE_KEY,
@@ -92,6 +103,40 @@ public interface PlayerCompareConfig extends Config
 	default boolean comparePlayers()
 	{
 		return true;
+	}
+
+	@ConfigSection(
+		name = "Group (GIM Utilities)",
+		description = "The Group tab, filled in by the GIM Utilities plugin",
+		position = 50
+	)
+	String groupSection = "group";
+
+	@ConfigItem(
+		keyName = GROUP_STATS_KEY,
+		name = "Stats that count",
+		description = "Which stats the Group tab's \"Who benefits most\" adds up, comma separated: melee_attack,"
+			+ " melee_strength, ranged_attack, ranged_strength, magic_attack, magic_damage, defence, prayer."
+			+ " Blank counts them all",
+		position = 51,
+		section = groupSection
+	)
+	default String compareStats()
+	{
+		return "";
+	}
+
+	@ConfigItem(
+		keyName = GROUP_CATEGORIES_KEY,
+		name = "Item categories",
+		description = "Which item categories the Group tab's \"Who benefits most\" ranks, comma separated: head, cape,"
+			+ " neck, ammo, weapon, body, shield, legs, hands, feet, ring, inventory. Blank ranks them all",
+		position = 52,
+		section = groupSection
+	)
+	default String compareCategories()
+	{
+		return "";
 	}
 
 	@ConfigItem(

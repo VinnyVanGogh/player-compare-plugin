@@ -113,6 +113,14 @@ class PlayerComparePanel extends PluginPanel
 	private final Map<String, PlayerStats> loaded = new LinkedHashMap<>();
 	private Metric metric = Metric.in(Metric.Category.SKILLS).get(0);
 
+	// Group tab
+	private final JTabbedPane tabs = new JTabbedPane();
+	private JComponent groupTab;
+	private Runnable groupShown;
+	private volatile boolean active;
+	private volatile boolean groupSelected;
+	private boolean groupAnnounced;
+
 	PlayerComparePanel(LookupService lookups, PlayerCompareConfig config, ConfigManager configManager,
 		Map<Skill, BufferedImage> icons, Runnable rosterRefresh)
 	{
@@ -127,13 +135,66 @@ class PlayerComparePanel extends PluginPanel
 
 		add(accountRow(), BorderLayout.NORTH);
 
-		JTabbedPane tabs = new JTabbedPane();
 		tabs.setFont(tabs.getFont().deriveFont(TEXT));
 		tabs.addTab("Compare", compareTab());
 		tabs.addTab("Leaderboard", leaderboardTab());
+		tabs.addChangeListener(e -> groupTabChanged());
 		add(tabs, BorderLayout.CENTER);
 
 		setRoster(Roster.EMPTY);
+	}
+
+	// ----------------------------------------------------------- group tab
+
+	/**
+	 * Adds the Group tab (fed by GIM Utilities). {@code onShown} runs on the Swing thread each time the tab comes
+	 * into view, so the plugin can ask GIM for fresh figures.
+	 */
+	void addGroupTab(JComponent content, Runnable onShown)
+	{
+		groupTab = content;
+		groupShown = onShown;
+		tabs.addTab("Group", content);
+	}
+
+	/** Brings the Group tab to the front (GIM's "Open group compare"). */
+	void showGroupTab()
+	{
+		if (groupTab != null)
+		{
+			tabs.setSelectedComponent(groupTab);
+		}
+	}
+
+	/** Whether the Group tab is what the player sees: this panel open and that tab selected. Any thread. */
+	boolean groupVisible()
+	{
+		return active && groupSelected;
+	}
+
+	@Override
+	public void onActivate()
+	{
+		active = true;
+		groupTabChanged();
+	}
+
+	@Override
+	public void onDeactivate()
+	{
+		active = false;
+		groupAnnounced = false;
+	}
+
+	private void groupTabChanged()
+	{
+		boolean before = groupAnnounced;
+		groupSelected = groupTab != null && tabs.getSelectedComponent() == groupTab;
+		groupAnnounced = groupSelected && active;
+		if (groupAnnounced && !before && groupShown != null)
+		{
+			groupShown.run();
+		}
 	}
 
 	private static <T extends JComponent> T small(T c, float size)

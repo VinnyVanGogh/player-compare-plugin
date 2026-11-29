@@ -15,13 +15,12 @@ import java.util.List;
 final class UpdateNotes
 {
 	/** Bump with every release that has notes to show. */
-	static final String VERSION = "1.1.0";
+	static final String VERSION = "1.2.0";
 
 	/** One chat line each. Keep them short. */
 	static final List<String> NOTES = Collections.unmodifiableList(Arrays.asList(
-		"Compare now fits in one compact table.",
-		"Account-type and skill icons added.",
-		"New filters, and leaderboard tiles show numbers."
+		"New Group tab: compare your GIM group (needs GIM Utilities).",
+		"Group leaderboard, side by side, group vs group, items and banked XP."
 	));
 
 	/** Shown once on a fresh install instead of the update notes. */
