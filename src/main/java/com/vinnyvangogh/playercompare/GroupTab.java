@@ -26,11 +26,11 @@ import net.runelite.client.ui.ColorScheme;
 import net.runelite.client.util.ImageUtil;
 
 /**
- * The Group tab: the Group source fed by GIM Utilities (player-compare-group-v1). The group's Leaderboard (a grid of
+ * The Group tab: the RuneLite Party's members, filled in from the public hiscores, plus any richer figures another
+ * plugin sends (player-compare-group-v1). The group's Leaderboard (a grid of
  * the real skill icons, tap one to rank the members), two members side by side, this group against another group's
- * hiscores, "who benefits most" from an item, and banked experience. Everything shown is what members share through
- * GIM Utilities or the public hiscores; a figure nobody shared reads "?" and is never a loss. Each member keeps one
- * colour (see {@link MemberColors}), picked by GIM's member order. Ported from GIM Utilities' CompareTab.
+ * hiscores, "who benefits most" from an item, and banked experience. A figure nobody shared reads "?" and is never
+ * a loss. Each member keeps one colour (see {@link MemberColors}), picked by member order.
  *
  * <p>The widgets are built once and kept, so a half-typed name or item survives the redraws a new snapshot causes;
  * only the result blocks are rebuilt. Swing thread only.
@@ -39,15 +39,13 @@ final class GroupTab
 {
 	private static final Color MUTED = ColorScheme.LIGHT_GRAY_COLOR;
 	private static final Color ACCENT = ColorScheme.BRAND_ORANGE;
-	/** A GIM group has at most five members; more names than this typed in is a mistake, not a group. */
+	/** A group has at most five members; more names than this typed in is a mistake, not a group. */
 	static final int MAX_OTHER_NAMES = 5;
 
 	/** The mode that shows what each member's bank would give in experience. */
 	static final String BANKED = "Banked XP";
 
-	static final String NO_GIM = "No group yet. Turn on GIM Utilities and log in; its Compare tab's "
-		+ "\"Open group compare\" button fills this in.";
-	static final String GIM_OFF = "GIM Utilities is off, so there is no group to compare.";
+	static final String NO_GROUP = "No group yet. Join a RuneLite Party and its members appear here.";
 
 	/** What the tab's buttons do. Callbacks may arrive on another thread. */
 	interface Actions
@@ -135,7 +133,7 @@ final class GroupTab
 	private String mode = "Leaderboard";
 	private boolean withStorage = true;
 	private boolean fillingMembers;
-	private View view = View.note(NO_GIM);
+	private View view = View.note(NO_GROUP);
 	private List<String> lastNames = new ArrayList<>();
 	private List<String> groupLines = Collections.emptyList();
 	private List<String> benefitLines = Collections.emptyList();
@@ -233,7 +231,7 @@ final class GroupTab
 		}
 		else if (v.figures.isEmpty())
 		{
-			results.add(line("Nothing to compare yet. Members appear once they share stats in GIM Utilities.", MUTED));
+			results.add(line("Nothing to compare yet. Members appear once you are in a RuneLite Party.", MUTED));
 		}
 		else
 		{
@@ -502,7 +500,7 @@ final class GroupTab
 		boolean anyRead = v.figures.stream().anyMatch(f -> f.scores != null);
 		if (!anyRead)
 		{
-			return "Hiscore counts are not loaded yet. GIM Utilities looks them up when you log in and every 6 hours.";
+			return "Hiscore counts are not loaded yet. They are looked up while this tab is open.";
 		}
 		if (SkillBoard.activeCounts(v.figures, category).isEmpty())
 		{
@@ -654,7 +652,7 @@ final class GroupTab
 		return null;
 	}
 
-	/** One line per stat both or either shared: "Magic 50 / 60  GIM2", or "?" for a figure nobody shared. */
+	/** One line per stat both or either shared: "Magic 50 / 60  Bob", or "?" for a figure nobody shared. */
 	static List<String> playerLines(List<GroupCompare.Row> rows, String a, String b, boolean bossesOnly)
 	{
 		List<String> out = new ArrayList<>();

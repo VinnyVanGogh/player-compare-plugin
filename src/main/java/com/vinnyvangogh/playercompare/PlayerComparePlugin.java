@@ -3,6 +3,7 @@ package com.vinnyvangogh.playercompare;
 import com.google.inject.Provides;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -43,6 +44,11 @@ import net.runelite.client.game.SkillIconManager;
 import net.runelite.client.hiscore.HiscoreClient;
 import net.runelite.client.hiscore.HiscoreResult;
 import net.runelite.client.hiscore.HiscoreSkill;
+import net.runelite.client.events.PartyChanged;
+import net.runelite.client.party.PartyMember;
+import net.runelite.client.party.PartyService;
+import net.runelite.client.party.events.UserJoin;
+import net.runelite.client.party.events.UserPart;
 import net.runelite.client.plugins.Plugin;
 import net.runelite.client.plugins.PluginDescriptor;
 import net.runelite.client.ui.ClientToolbar;
@@ -53,15 +59,18 @@ import net.runelite.client.ui.NavigationButton;
  * players, and rank your own friends and clan chat.
  *
  * <p>Network: only {@link HiscoreClient} (RuneLite's hiscores lookup, the one
- * the base Hiscores plugin uses), and only for a name the player typed,
- * picked or loaded themselves, one at a time through {@link LookupService}.
- * Nothing is looked up automatically, no other player in the scene is ever
- * read, and nothing is stored or sent anywhere.
+ * the base Hiscores plugin uses), one at a time through {@link LookupService},
+ * and only for a name the player typed, picked or loaded themselves, or (while
+ * the Group tab is open) a member of the RuneLite Party the player joined. No
+ * other player in the scene is ever read, and nothing is stored or sent
+ * anywhere.
  *
- * <p>Group tab: when the GIM Utilities plugin is on, it hands this plugin its
- * group's shared figures in-process over RuneLite's PluginMessage
- * (docs/contracts/player-compare-group-v1.md). The only lookups it adds are
- * the group-vs-group button's, through the same {@link HiscoreClient}.
+ * <p>Group tab: lists the members of your RuneLite Party (PartyService), shown
+ * only while you are in one. Any plugin may also send richer shared figures
+ * in-process over RuneLite's PluginMessage
+ * (docs/contracts/player-compare-group-v1.md); they are merged on top. The only
+ * other lookups are the group-vs-group button's, through the same
+ * {@link HiscoreClient}.
  */
 @Slf4j
 @PluginDescriptor(
@@ -123,15 +132,24 @@ public class PlayerComparePlugin extends Plugin
 	@Inject
 	private ItemManager itemManager;
 
-	/** How often the open Group tab asks GIM Utilities for fresh figures (player-compare-group-v1: at most 5s). */
+	@Inject
+	private PartyService partyService;
+
+	/** How often the Group tab refreshes and asks any sender for fresh figures (player-compare-group-v1: at most 5s). */
 	private static final long GROUP_POLL_SECONDS = 5;
+	/** A party member the hiscores did not list is not asked again for this long. */
+	private static final long MISS_MS = TimeUnit.MINUTES.toMillis(10);
 
 	private GroupTab groupTab;
 	private ScheduledFuture<?> groupPoll;
-	/** The last snapshot GIM Utilities sent; null before the first and after its bye. */
+	/** The last snapshot another plugin sent; null before the first and after its bye. */
 	private volatile GroupSnapshot groupSnapshot;
-	/** One request soon after start-up, in case GIM's answer to our ready came before we were on the bus. */
+	/** One request soon after start-up, in case a sender's answer to our ready came before we were on the bus. */
 	private volatile boolean firstRequestPending;
+	/** Hiscores of the party's members, by {@link PlayerName#key}. */
+	private final Map<String, PlayerStats> partyStats = new java.util.concurrent.ConcurrentHashMap<>();
+	private final Map<String, Long> partyMisses = new java.util.concurrent.ConcurrentHashMap<>();
+	private volatile String lastGroupDrawn = "";
 
 	/** Notes show once per client session, not on every relog. */
 	private boolean notesShownThisSession;
@@ -182,11 +200,12 @@ public class PlayerComparePlugin extends Plugin
 		startGroup();
 	}
 
-	// ----------------------------------------------------------- group source (GIM Utilities)
+	// ----------------------------------------------------------- group source (RuneLite Party)
 
 	/**
-	 * The Group tab and its half of player-compare-group-v1: say ready (GIM answers with a snapshot), then ask
-	 * again whenever the tab is in view. Nothing here touches the network except the group-vs-group button.
+	 * The Group tab: the RuneLite Party's members, filled in from the hiscores while the tab is in view, with richer
+	 * figures merged in when another plugin sends them (player-compare-group-v1: say ready, then ask again whenever
+	 * the tab is in view). The tab only exists while there is a party or sent data.
 	 */
 	private void startGroup()
 	{
@@ -215,6 +234,8 @@ public class PlayerComparePlugin extends Plugin
 			}
 		}, skillIconManager);
 		panel.addGroupTab(groupTab.component(), this::requestGroup);
+		lastGroupDrawn = "";
+		refreshGroup();
 		firstRequestPending = true;
 		sendGroup(GroupBridge.READY, GroupBridge.ready(UpdateNotes.VERSION));
 		groupPoll = executor.scheduleWithFixedDelay(this::pollGroup, GROUP_POLL_SECONDS, GROUP_POLL_SECONDS,
@@ -234,9 +255,12 @@ public class PlayerComparePlugin extends Plugin
 		groupPoll = null;
 		groupTab = null;
 		groupSnapshot = null;
+		partyStats.clear();
+		partyMisses.clear();
+		lastGroupDrawn = "";
 	}
 
-	/** Copies the two Group settings from GIM Utilities' group once, read only, when ours were never set. */
+	/** Copies the two Group settings from the old settings group once, read only, when ours were never set. */
 	private void migrateGroupSettings()
 	{
 		for (String key : new String[]{PlayerCompareConfig.GROUP_STATS_KEY, PlayerCompareConfig.GROUP_CATEGORIES_KEY})
@@ -261,22 +285,151 @@ public class PlayerComparePlugin extends Plugin
 		}
 	}
 
-	/** The Group tab came into view (Swing thread): ask GIM for fresh figures now. */
+	/** The Group tab came into view (Swing thread): ask any sender for fresh figures, and look the party up. */
 	private void requestGroup()
 	{
 		sendGroup(GroupBridge.REQUEST, GroupBridge.request());
+		lookupParty();
 	}
 
-	/** Every few seconds on the executor: ask again while the tab is in view, and once after start-up. */
+	/** Every few seconds on the executor: redraw if the party changed, ask again while the tab is in view. */
 	private void pollGroup()
 	{
 		PlayerComparePanel p = panel;
+		refreshGroup();
 		boolean first = firstRequestPending && groupSnapshot == null;
 		firstRequestPending = false;
 		if (first || p != null && p.groupVisible())
 		{
 			requestGroup();
 		}
+	}
+
+	/** The party's members, display names cleaned; empty when not in a party. */
+	private List<String> partyNames()
+	{
+		PartyService party = partyService;
+		if (party == null || !party.isInParty())
+		{
+			return Collections.emptyList();
+		}
+		List<String> raw = new ArrayList<>();
+		for (PartyMember m : party.getMembers())
+		{
+			raw.add(m.getDisplayName());
+		}
+		return PartySource.names(raw);
+	}
+
+	private String selfName()
+	{
+		PartyService party = partyService;
+		PartyMember local = party == null ? null : party.getLocalMember();
+		String name = local == null ? null : PlayerName.normalize(local.getDisplayName());
+		return name == null ? "" : name;
+	}
+
+	/** The group the tab draws now: the party's members, with whatever another plugin sent merged in. */
+	GroupSnapshot currentGroup()
+	{
+		return PartySource.build(selfName(), partyNames(), partyStats, groupSnapshot);
+	}
+
+	/** Whether the Group tab should exist: in a party, or another plugin has sent members. */
+	boolean groupAvailable()
+	{
+		PartyService party = partyService;
+		return PartySource.available(party != null && party.isInParty(), groupSnapshot);
+	}
+
+	/** Whether the panel currently has its Group tab, for tests. */
+	boolean panelHasGroupTab()
+	{
+		PlayerComparePanel p = panel;
+		return p != null && p.hasGroupTab();
+	}
+
+	/** Redraws the Group tab and shows or hides it, only when something it shows has changed. Any thread. */
+	void refreshGroup()
+	{
+		GroupTab tab = groupTab;
+		PlayerComparePanel p = panel;
+		if (tab == null || p == null)
+		{
+			return;
+		}
+		boolean available = groupAvailable();
+		GroupSnapshot group = currentGroup();
+		String drawn = PartySource.fingerprint(available, group);
+		if (drawn.equals(lastGroupDrawn))
+		{
+			return;
+		}
+		lastGroupDrawn = drawn;
+		GroupTab.View view = available ? GroupTab.View.of(group) : GroupTab.View.note(GroupTab.NO_GROUP);
+		SwingUtilities.invokeLater(() ->
+		{
+			tab.setView(view);
+			p.setGroupAvailable(available);
+		});
+	}
+
+	/**
+	 * Looks the party's members up on the hiscores, one at a time through {@link LookupService}, only while the Group
+	 * tab is in view. A member the hiscores do not list is not asked again for a while.
+	 */
+	private void lookupParty()
+	{
+		LookupService service = lookups;
+		PlayerComparePanel p = panel;
+		if (service == null || p == null || !p.groupVisible())
+		{
+			return;
+		}
+		long now = System.currentTimeMillis();
+		for (String name : partyNames())
+		{
+			String key = PlayerName.key(name);
+			Long miss = partyMisses.get(key);
+			if (miss != null && now - miss < MISS_MS)
+			{
+				continue;
+			}
+			service.lookup(name, net.runelite.client.hiscore.HiscoreEndpoint.NORMAL, false)
+				.whenComplete((stats, error) ->
+				{
+					if (error == null && stats != null)
+					{
+						partyStats.put(key, stats);
+						partyMisses.remove(key);
+					}
+					else if (!(error instanceof java.util.concurrent.CancellationException))
+					{
+						partyMisses.put(key, System.currentTimeMillis());
+					}
+					refreshGroup();
+				});
+		}
+	}
+
+	@Subscribe
+	public void onPartyChanged(PartyChanged event)
+	{
+		refreshGroup();
+		lookupParty();
+	}
+
+	@Subscribe
+	public void onUserJoin(UserJoin event)
+	{
+		refreshGroup();
+		lookupParty();
+	}
+
+	@Subscribe
+	public void onUserPart(UserPart event)
+	{
+		refreshGroup();
 	}
 
 	@Subscribe
@@ -295,10 +448,8 @@ public class PlayerComparePlugin extends Plugin
 				break;
 			case SNAPSHOT:
 				// Copied off the bus thread's maps here, drawn on Swing.
-				GroupSnapshot s = GroupSnapshot.parse(message.getData());
-				groupSnapshot = s;
-				GroupTab.View view = GroupTab.View.of(s);
-				SwingUtilities.invokeLater(() -> tab.setView(view));
+				groupSnapshot = GroupSnapshot.parse(message.getData());
+				refreshGroup();
 				break;
 			case OPEN:
 				SwingUtilities.invokeLater(() ->
@@ -313,7 +464,7 @@ public class PlayerComparePlugin extends Plugin
 				break;
 			case BYE:
 				groupSnapshot = null;
-				SwingUtilities.invokeLater(() -> tab.setView(GroupTab.View.note(GroupTab.GIM_OFF)));
+				refreshGroup();
 				break;
 			default:
 				break;

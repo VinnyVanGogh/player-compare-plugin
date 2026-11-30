@@ -19,7 +19,7 @@ final class UpdateNotes
 
 	/** One chat line each. Keep them short. */
 	static final List<String> NOTES = Collections.unmodifiableList(Arrays.asList(
-		"New Group tab: compare your GIM group (needs GIM Utilities).",
+		"New Group tab: compare the members of your RuneLite Party.",
 		"Group leaderboard, side by side, group vs group, items and banked XP."
 	));
 
