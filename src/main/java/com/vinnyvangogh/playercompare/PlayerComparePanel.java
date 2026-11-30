@@ -147,21 +147,46 @@ class PlayerComparePanel extends PluginPanel
 	// ----------------------------------------------------------- group tab
 
 	/**
-	 * Adds the Group tab (fed by GIM Utilities). {@code onShown} runs on the Swing thread each time the tab comes
-	 * into view, so the plugin can ask GIM for fresh figures.
+	 * Registers the Group tab, hidden until {@link #setGroupAvailable} says there is a group. {@code onShown} runs on
+	 * the Swing thread each time the tab comes into view, so the plugin can refresh the figures.
 	 */
 	void addGroupTab(JComponent content, Runnable onShown)
 	{
 		groupTab = content;
 		groupShown = onShown;
-		tabs.addTab("Group", content);
 	}
 
-	/** Brings the Group tab to the front (GIM's "Open group compare"). */
+	/** Shows the Group tab while there is a group (a party, or members another plugin sent), hides it otherwise. */
+	void setGroupAvailable(boolean available)
+	{
+		if (groupTab == null)
+		{
+			return;
+		}
+		boolean present = tabs.indexOfComponent(groupTab) >= 0;
+		if (available && !present)
+		{
+			tabs.addTab("Group", groupTab);
+		}
+		else if (!available && present)
+		{
+			tabs.remove(groupTab);
+			groupTabChanged();
+		}
+	}
+
+	/** Whether the Group tab is among the tabs, for tests. */
+	boolean hasGroupTab()
+	{
+		return groupTab != null && tabs.indexOfComponent(groupTab) >= 0;
+	}
+
+	/** Brings the Group tab to the front when another plugin asks to open it. */
 	void showGroupTab()
 	{
 		if (groupTab != null)
 		{
+			setGroupAvailable(true);
 			tabs.setSelectedComponent(groupTab);
 		}
 	}
@@ -189,7 +214,7 @@ class PlayerComparePanel extends PluginPanel
 	private void groupTabChanged()
 	{
 		boolean before = groupAnnounced;
-		groupSelected = groupTab != null && tabs.getSelectedComponent() == groupTab;
+		groupSelected = hasGroupTab() && tabs.getSelectedComponent() == groupTab;
 		groupAnnounced = groupSelected && active;
 		if (groupAnnounced && !before && groupShown != null)
 		{

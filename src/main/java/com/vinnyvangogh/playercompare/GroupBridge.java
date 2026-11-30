@@ -18,16 +18,14 @@ final class GroupBridge
 	static final int VERSION = 1;
 	/** What this plugin puts in {@code source}. */
 	static final String SOURCE = "player-compare";
-	/** What GIM Utilities puts in {@code source}. */
-	static final String GIM = "gim-utilities";
 
-	// GIM to Player Compare.
+	// Any other plugin to Player Compare (optional richer figures).
 	static final String HELLO = "hello";
 	static final String SNAPSHOT = "snapshot";
 	static final String OPEN = "open";
 	/** Both ways: the sender is stopping. */
 	static final String BYE = "bye";
-	// Player Compare to GIM.
+	// Player Compare to the other plugin.
 	static final String READY = "ready";
 	static final String REQUEST = "request";
 
@@ -76,7 +74,13 @@ final class GroupBridge
 	static Kind kind(PluginMessage m)
 	{
 		Map<String, Object> data = m == null ? null : m.getData();
-		if (data == null || !NAMESPACE.equals(m.getNamespace()) || !GIM.equals(data.get("source")))
+		if (data == null || !NAMESPACE.equals(m.getNamespace()))
+		{
+			return Kind.IGNORE;
+		}
+		// Any other plugin may send; only a message without a sender, or our own echo, is dropped.
+		Object source = data.get("source");
+		if (!(source instanceof String) || ((String) source).trim().isEmpty() || SOURCE.equals(source))
 		{
 			return Kind.IGNORE;
 		}

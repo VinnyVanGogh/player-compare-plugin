@@ -55,7 +55,7 @@ final class GroupSnapshot
 	final List<Member> members;
 	final Map<Integer, Integer> storage;
 
-	private GroupSnapshot(String self, List<Member> members, Map<Integer, Integer> storage)
+	GroupSnapshot(String self, List<Member> members, Map<Integer, Integer> storage)
 	{
 		this.self = self;
 		this.members = Collections.unmodifiableList(members);

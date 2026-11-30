@@ -58,7 +58,7 @@ final class Icons
 			case "NORMAL":
 				return load("normal", "N", new Color(0x4F8FBF));
 			default:
-				return load(endpointName.toLowerCase(java.util.Locale.ROOT), "GIM", new Color(0x4FA36A));
+				return load(endpointName.toLowerCase(java.util.Locale.ROOT), "GR", new Color(0x4FA36A));
 		}
 	}
 

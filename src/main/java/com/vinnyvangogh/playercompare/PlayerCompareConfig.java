@@ -106,8 +106,8 @@ public interface PlayerCompareConfig extends Config
 	}
 
 	@ConfigSection(
-		name = "Group (GIM Utilities)",
-		description = "The Group tab, filled in by the GIM Utilities plugin",
+		name = "Group",
+		description = "The Group tab, which compares the members of your RuneLite Party",
 		position = 50
 	)
 	String groupSection = "group";
