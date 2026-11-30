@@ -23,8 +23,9 @@ public class UpdateNotesTest
 	{
 		java.util.List<String> lines = UpdateNotes.pending("0.9.0", false);
 		assertEquals(UpdateNotes.NOTES.size() + 1, lines.size());
+		assertEquals(UpdateNotes.TITLE, lines.get(0));
 		assertTrue(lines.get(0).contains(UpdateNotes.VERSION));
-		assertEquals("- " + UpdateNotes.NOTES.get(0), lines.get(1));
+		assertEquals(UpdateNotes.NOTES.get(0), lines.get(1));
 		assertFalse(UpdateNotes.isFreshInstall("0.9.0", false));
 		assertTrue(UpdateNotes.shouldRecord("0.9.0", false));
 	}

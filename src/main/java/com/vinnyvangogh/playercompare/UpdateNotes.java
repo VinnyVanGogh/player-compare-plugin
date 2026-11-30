@@ -17,6 +17,9 @@ final class UpdateNotes
 	/** Bump with every release that has notes to show. */
 	static final String VERSION = "1.2.0";
 
+	/** The coloured first line of the notes. */
+	static final String TITLE = "Player Compare " + VERSION + ". What's new:";
+
 	/** One chat line each. Keep them short. */
 	static final List<String> NOTES = Collections.unmodifiableList(Arrays.asList(
 		"New Group tab: compare the members of your RuneLite Party.",
@@ -53,11 +56,8 @@ final class UpdateNotes
 			return Collections.singletonList(WELCOME);
 		}
 		List<String> lines = new java.util.ArrayList<>();
-		lines.add("Player Compare updated to " + VERSION + ":");
-		for (String note : NOTES)
-		{
-			lines.add("- " + note);
-		}
+		lines.add(TITLE);
+		lines.addAll(NOTES);
 		return lines;
 	}
 
