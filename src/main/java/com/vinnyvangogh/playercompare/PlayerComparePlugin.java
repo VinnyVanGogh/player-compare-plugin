@@ -38,8 +38,6 @@ import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.events.ConfigChanged;
 import net.runelite.client.events.PluginMessage;
 import net.runelite.client.game.ItemManager;
-import net.runelite.client.chat.ChatColorType;
-import net.runelite.client.chat.ChatMessageBuilder;
 import net.runelite.client.chat.ChatMessageManager;
 import net.runelite.client.chat.QueuedMessage;
 import net.runelite.client.game.SkillIconManager;
@@ -586,13 +584,9 @@ public class PlayerComparePlugin extends Plugin
 		}
 		for (String line : lines)
 		{
-			boolean header = line.equals(UpdateNotes.TITLE);
-			ChatMessageBuilder message = new ChatMessageBuilder()
-				.append(header ? ChatColorType.HIGHLIGHT : ChatColorType.NORMAL)
-				.append(line);
 			chatMessageManager.queue(QueuedMessage.builder()
 				.type(ChatMessageType.CONSOLE)
-				.runeLiteFormattedMessage(message.build())
+				.runeLiteFormattedMessage(UpdateNotes.format(line))
 				.build());
 		}
 		if (UpdateNotes.shouldRecord(lastSeen, developerMode))
