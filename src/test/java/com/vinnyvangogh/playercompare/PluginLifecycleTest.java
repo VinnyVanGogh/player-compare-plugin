@@ -24,6 +24,7 @@ import net.runelite.client.hiscore.HiscoreClient;
 import net.runelite.client.menus.MenuManager;
 import net.runelite.client.ui.ClientToolbar;
 import net.runelite.client.ui.NavigationButton;
+import net.runelite.client.util.ImageUtil;
 import org.junit.Before;
 import org.junit.Test;
 import org.mockito.ArgumentCaptor;
@@ -189,10 +190,17 @@ public class PluginLifecycleTest
 	}
 
 	@Test
-	public void navIconIsDrawn()
+	public void navIconResourceLoads()
+	{
+		assertNotNull(ImageUtil.loadImageResource(NavIcon.class, "icon.png"));
+	}
+
+	@Test
+	public void navIconIsSidebarSized()
 	{
 		BufferedImage img = NavIcon.create();
 		assertNotNull(img);
-		assertEquals(NavIcon.SIZE, img.getWidth());
+		assertEquals(16, img.getWidth());
+		assertEquals(16, img.getHeight());
 	}
 }
