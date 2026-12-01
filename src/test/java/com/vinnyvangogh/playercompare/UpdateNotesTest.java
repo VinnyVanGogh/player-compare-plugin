@@ -31,6 +31,27 @@ public class UpdateNotesTest
 	}
 
 	@Test
+	public void chatLinesMatchQuestRouteFormat()
+	{
+		// Title in the HIGHLIGHT theme colour, each note in NORMAL, nothing else.
+		assertEquals("<colHIGHLIGHT>" + UpdateNotes.TITLE, UpdateNotes.format(UpdateNotes.TITLE));
+		for (String note : UpdateNotes.NOTES)
+		{
+			assertEquals("<colNORMAL>" + note, UpdateNotes.format(note));
+		}
+	}
+
+	@Test
+	public void noHardCodedColours()
+	{
+		for (String line : UpdateNotes.pending("0.9.0", false))
+		{
+			String formatted = UpdateNotes.format(line);
+			assertFalse(formatted, formatted.matches("(?s).*<col=.*"));
+		}
+	}
+
+	@Test
 	public void currentVersionIsQuiet()
 	{
 		assertTrue(UpdateNotes.pending(UpdateNotes.VERSION, false).isEmpty());

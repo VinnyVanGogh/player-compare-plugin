@@ -3,6 +3,8 @@ package com.vinnyvangogh.playercompare;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import net.runelite.client.chat.ChatColorType;
+import net.runelite.client.chat.ChatMessageBuilder;
 
 /**
  * The "what's new" notes shown once in chat after the plugin updates.
@@ -59,6 +61,19 @@ final class UpdateNotes
 		lines.add(TITLE);
 		lines.addAll(NOTES);
 		return lines;
+	}
+
+	/**
+	 * One notes line as RuneLite-formatted chat text: the title in the HIGHLIGHT
+	 * theme colour, every other line in NORMAL. Theme tags only, so the player's
+	 * own chat colours apply; no colour is hard-coded.
+	 */
+	static String format(String line)
+	{
+		return new ChatMessageBuilder()
+			.append(TITLE.equals(line) ? ChatColorType.HIGHLIGHT : ChatColorType.NORMAL)
+			.append(line)
+			.build();
 	}
 
 	/** True when the shown version should be recorded, so the next login stays quiet. Dev builds never record it. */
