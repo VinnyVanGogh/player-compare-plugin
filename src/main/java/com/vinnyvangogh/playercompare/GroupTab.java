@@ -119,6 +119,8 @@ final class GroupTab
 	private final Actions actions;
 	private final SkillIconManager skillIcons;
 	private final JPanel root = new GroupUi.Column();
+	/** Holds {@link #root} at the top, so a tall panel leaves blank space below instead of stretching every row. */
+	private final JPanel top = new JPanel(new BorderLayout());
 	private final javax.swing.ButtonGroup bar = new javax.swing.ButtonGroup();
 	private final JPanel results = new GroupUi.Column();
 	private final JComboBox<String> memberA = new JComboBox<>();
@@ -142,13 +144,14 @@ final class GroupTab
 	{
 		this.actions = actions;
 		this.skillIcons = skillIcons;
+		top.add(root, BorderLayout.NORTH);
 		build();
 		showResults();
 	}
 
 	JPanel component()
 	{
-		return root;
+		return top;
 	}
 
 	/** The mode now showing, for tests. */
@@ -213,12 +216,27 @@ final class GroupTab
 			memberA.addItem(n);
 			memberB.addItem(n);
 		});
-		String firstOther = names.stream().filter(n -> !n.equals(v.self)).findFirst().orElse(null);
-		memberA.setSelectedItem(a != null && names.contains(a) ? a : names.contains(v.self) ? v.self
-			: names.isEmpty() ? null : names.get(0));
-		memberB.setSelectedItem(b != null && names.contains(b) ? b : firstOther != null ? firstOther
-			: names.isEmpty() ? null : names.get(0));
+		String[] pick = pickMembers(names, v.self, (String) a, (String) b);
+		memberA.setSelectedItem(pick[0]);
+		memberB.setSelectedItem(pick[1]);
 		fillingMembers = false;
+	}
+
+	/**
+	 * The two members to compare: the earlier picks while they are still in the group, otherwise you against the
+	 * first other member. The second is never the first while anyone else exists.
+	 */
+	static String[] pickMembers(List<String> names, String self, String a, String b)
+	{
+		if (names.isEmpty())
+		{
+			return new String[] {null, null};
+		}
+		String first = a != null && names.contains(a) ? a
+			: self != null && names.contains(self) ? self : names.get(0);
+		String second = b != null && names.contains(b) && !b.equals(first) ? b
+			: names.stream().filter(n -> !n.equals(first)).findFirst().orElse(first);
+		return new String[] {first, second};
 	}
 
 	private void showResults()

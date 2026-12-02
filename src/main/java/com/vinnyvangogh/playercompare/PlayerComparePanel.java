@@ -53,6 +53,7 @@ class PlayerComparePanel extends PluginPanel
 	private static final int TINT_ALPHA = 90;
 	private static final float TEXT = 11f;
 	private static final float TINY = 10f;
+	static final String EMPTY_BOARD = "Press Load to rank your friends";
 	private static final int SLOTS = 3;
 	private static final int ICON_COL = 22;
 	private static final int NAME_COL = 84;
@@ -1100,9 +1101,16 @@ class PlayerComparePanel extends PluginPanel
 		{
 			oldest = Math.min(oldest, s.fetchedAtMs());
 		}
-		JLabel title = small(new JLabel(metric.label), TEXT);
-		title.setForeground(ColorScheme.BRAND_ORANGE);
-		boardRows.add(title);
+		if (players.isEmpty())
+		{
+			boardRows.add(small(new JLabel(EMPTY_BOARD), TEXT));
+		}
+		else
+		{
+			JLabel title = small(new JLabel(metric.label), TEXT);
+			title.setForeground(ColorScheme.BRAND_ORANGE);
+			boardRows.add(title);
+		}
 		for (Ranker.Ranked r : Ranker.rank(entries))
 		{
 			int index = indexOf(players, r.player);
