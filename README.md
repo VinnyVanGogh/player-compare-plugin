@@ -4,9 +4,9 @@ Look up any player and compare skills, bosses and activities, with friends and c
 
 | Compare | Leaderboard |
 | --- | --- |
-| ![Compare tab: three players side by side, the leader of each skill tinted in their colour](docs/images/compare.png) | ![Leaderboard tab: skill tiles and a ranked list of friends and clan members](docs/images/leaderboard.png) |
+| ![Compare tab: two players side by side, the leader of each skill tinted in their colour](docs/images/compare.png) | ![Leaderboard tab: your friends list and skill tiles, ready to load the ranking](docs/images/leaderboard.png) |
 
-The screenshots use made-up players, not real accounts.
+The screenshots are from a real client, with player names replaced by placeholders.
 
 ## What it shows
 
