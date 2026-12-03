@@ -59,6 +59,7 @@ public class HubAssetsTest
 	private static final Path LEADERBOARD = Paths.get("docs", "images", "leaderboard.png");
 	private static final int SHOT_SCALE = 2;
 	private static final int ICON_SIZE = 48;
+	private static final int SHOT_SLACK_PX = 20;
 
 	@Test
 	public void iconAndScreenshotsExistAndAreSane() throws Exception
@@ -85,7 +86,12 @@ public class HubAssetsTest
 		{
 			BufferedImage img = ImageIO.read(shot.toFile());
 			assertNotNull(shot + " is not a readable image", img);
-			assertEquals(shot + " width", PluginPanel.PANEL_WIDTH * SHOT_SCALE, img.getWidth());
+			// Headless renders are exactly the panel width; a screenshot of the live client also
+			// carries the sidebar scrollbar, so allow up to SHOT_SLACK_PX of extra 1x width.
+			int min = PluginPanel.PANEL_WIDTH * SHOT_SCALE;
+			int max = (PluginPanel.PANEL_WIDTH + SHOT_SLACK_PX) * SHOT_SCALE;
+			assertTrue(shot + " width " + img.getWidth() + " not in [" + min + ", " + max + "]",
+				img.getWidth() >= min && img.getWidth() <= max);
 			assertTrue(shot + " is blank", img.getHeight() > 100 * SHOT_SCALE);
 		}
 	}
