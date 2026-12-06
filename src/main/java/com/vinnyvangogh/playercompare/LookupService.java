@@ -2,13 +2,16 @@ package com.vinnyvangogh.playercompare;
 
 import java.io.IOException;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.function.LongSupplier;
 import net.runelite.client.hiscore.HiscoreEndpoint;
 
@@ -25,15 +28,22 @@ import net.runelite.client.hiscore.HiscoreEndpoint;
  *     for: a panel redraw reads {@link #cached}, which never fetches.
  * </ul>
  *
- * <p>Thread-safe. The fetcher runs on whatever thread the {@link Scheduler}
- * uses, never the client thread; futures complete on that same thread.
+ * <p>Thread-safe. The fetcher starts on whatever thread the {@link Scheduler}
+ * uses, never the client thread, and completes asynchronously without holding
+ * that thread.
  */
 final class LookupService
 {
-	/** Blocking fetch of one player; may throw. */
+	/** Blocking fetch of one player; may throw. Kept for synchronous test fakes. */
 	interface Fetcher
 	{
 		PlayerStats fetch(String name, HiscoreEndpoint endpoint) throws IOException;
+	}
+
+	/** Non-blocking fetch of one player; returns a future that completes off the client thread. */
+	interface AsyncFetcher
+	{
+		CompletableFuture<PlayerStats> fetch(String name, HiscoreEndpoint endpoint);
 	}
 
 	/** Runs a task after a delay, off the client thread. */
@@ -44,20 +54,20 @@ final class LookupService
 
 	private static final class Job
 	{
-		final String key;
+		final String cacheKey;
 		final String name;
 		final HiscoreEndpoint endpoint;
 		final CompletableFuture<PlayerStats> future = new CompletableFuture<>();
 
-		Job(String key, String name, HiscoreEndpoint endpoint)
+		Job(String cacheKey, String name, HiscoreEndpoint endpoint)
 		{
-			this.key = key;
+			this.cacheKey = cacheKey;
 			this.name = name;
 			this.endpoint = endpoint;
 		}
 	}
 
-	private final Fetcher fetcher;
+	private final AsyncFetcher fetcher;
 	private final Scheduler scheduler;
 	private final LongSupplier clock;
 	private final long ttlMs;
@@ -71,6 +81,18 @@ final class LookupService
 	private boolean closed;
 
 	LookupService(Fetcher fetcher, Scheduler scheduler, LongSupplier clock, long ttlMs, long spacingMs, int maxEntries)
+	{
+		this(syncToAsync(fetcher), scheduler, clock, ttlMs, spacingMs, maxEntries);
+	}
+
+	static LookupService async(AsyncFetcher fetcher, Scheduler scheduler, LongSupplier clock,
+		long ttlMs, long spacingMs, int maxEntries)
+	{
+		return new LookupService(fetcher, scheduler, clock, ttlMs, spacingMs, maxEntries);
+	}
+
+	private LookupService(AsyncFetcher fetcher, Scheduler scheduler, LongSupplier clock,
+		long ttlMs, long spacingMs, int maxEntries)
 	{
 		this.fetcher = fetcher;
 		this.scheduler = scheduler;
@@ -87,7 +109,22 @@ final class LookupService
 		};
 	}
 
-	private static String key(String name, HiscoreEndpoint endpoint)
+	private static AsyncFetcher syncToAsync(Fetcher sync)
+	{
+		return (name, endpoint) ->
+		{
+			try
+			{
+				return CompletableFuture.completedFuture(sync.fetch(name, endpoint));
+			}
+			catch (IOException | RuntimeException e)
+			{
+				return failed(e);
+			}
+		};
+	}
+
+	private static String cacheKey(String name, HiscoreEndpoint endpoint)
 	{
 		return PlayerName.key(name) + "|" + endpoint.name();
 	}
@@ -95,7 +132,7 @@ final class LookupService
 	/** A fresh cached result, or empty. Never fetches. */
 	synchronized Optional<PlayerStats> cached(String name, HiscoreEndpoint endpoint)
 	{
-		PlayerStats s = cache.get(key(name, endpoint));
+		PlayerStats s = cache.get(cacheKey(name, endpoint));
 		if (s == null || clock.getAsLong() - s.fetchedAtMs() >= ttlMs)
 		{
 			return Optional.empty();
@@ -116,7 +153,7 @@ final class LookupService
 		{
 			return failed(new CancellationException("lookups stopped"));
 		}
-		String key = key(name, endpoint);
+		String key = cacheKey(name, endpoint);
 		if (!force)
 		{
 			Optional<PlayerStats> hit = cached(name, endpoint);
@@ -143,19 +180,16 @@ final class LookupService
 		return inFlight.size();
 	}
 
-	/** Cancels everything queued and refuses new work. In-memory data is dropped. */
+	/** Cancels everything queued or in flight and refuses new work. In-memory data is dropped. */
 	void close()
 	{
-		Deque<Job> dropped;
+		List<Job> dropped;
 		synchronized (this)
 		{
 			closed = true;
-			dropped = new ArrayDeque<>(queue);
+			dropped = new ArrayList<>(inFlight.values());
 			queue.clear();
-			for (Job j : dropped)
-			{
-				inFlight.remove(j.key);
-			}
+			inFlight.clear();
 			cache.clear();
 		}
 		for (Job j : dropped)
@@ -180,6 +214,11 @@ final class LookupService
 		Job job;
 		synchronized (this)
 		{
+			if (closed)
+			{
+				running = false;
+				return;
+			}
 			job = queue.poll();
 			if (job == null)
 			{
@@ -188,26 +227,50 @@ final class LookupService
 			}
 		}
 
-		PlayerStats result = null;
-		Throwable error = null;
+		CompletableFuture<PlayerStats> pending;
 		try
 		{
-			result = fetcher.fetch(job.name, job.endpoint).at(clock.getAsLong());
+			pending = fetcher.fetch(job.name, job.endpoint);
 		}
-		catch (IOException | RuntimeException e)
+		catch (RuntimeException e)
 		{
-			error = e;
+			finish(job, null, e);
+			return;
+		}
+		if (pending == null)
+		{
+			finish(job, null, new IOException("No hiscores entry for " + job.name));
+			return;
+		}
+		pending.whenComplete((raw, error) -> finish(job, raw, error));
+	}
+
+	private void finish(Job job, PlayerStats raw, Throwable error)
+	{
+		PlayerStats result = null;
+		Throwable failure = null;
+		if (error != null)
+		{
+			failure = unwrap(error);
+		}
+		else if (raw == null)
+		{
+			failure = new IOException("No hiscores entry for " + job.name);
+		}
+		else
+		{
+			result = raw.at(clock.getAsLong());
 		}
 
 		synchronized (this)
 		{
-			inFlight.remove(job.key);
+			inFlight.remove(job.cacheKey);
 			if (result != null && !closed)
 			{
-				cache.put(job.key, result);
+				cache.put(job.cacheKey, result);
 			}
 			lastFinishedMs = clock.getAsLong();
-			if (queue.isEmpty())
+			if (closed || queue.isEmpty())
 			{
 				running = false;
 			}
@@ -223,8 +286,17 @@ final class LookupService
 		}
 		else
 		{
-			job.future.completeExceptionally(error);
+			job.future.completeExceptionally(failure);
 		}
+	}
+
+	private static Throwable unwrap(Throwable t)
+	{
+		while (t instanceof CompletionException && t.getCause() != null)
+		{
+			t = t.getCause();
+		}
+		return t;
 	}
 
 	private static CompletableFuture<PlayerStats> failed(Throwable t)

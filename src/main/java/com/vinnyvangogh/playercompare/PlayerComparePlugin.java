@@ -7,6 +7,8 @@ import java.util.Collections;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
@@ -70,7 +72,7 @@ import net.runelite.client.ui.NavigationButton;
  * in-process over RuneLite's PluginMessage
  * (docs/contracts/player-compare-group-v1.md); they are merged on top. The only
  * other lookups are the group-vs-group button's, through the same
- * {@link HiscoreClient}.
+ * {@link LookupService}.
  */
 @Slf4j
 @PluginDescriptor(
@@ -167,7 +169,7 @@ public class PlayerComparePlugin extends Plugin
 	@Override
 	protected void startUp()
 	{
-		lookups = new LookupService(this::fetch,
+		lookups = LookupService.async(this::fetchAsync,
 			(task, delayMs) -> executor.schedule(task, delayMs, TimeUnit.MILLISECONDS),
 			System::currentTimeMillis, TTL_MS, SPACING_MS, MAX_CACHED);
 
@@ -230,7 +232,7 @@ public class PlayerComparePlugin extends Plugin
 			@Override
 			public void groupExperience(List<String> names, Consumer<Map<String, Long>> done)
 			{
-				GroupSupport.groupExperience(hiscoreClient, names, done);
+				GroupSupport.groupExperience(lookups, names, done);
 			}
 		}, skillIconManager);
 		panel.addGroupTab(groupTab.component(), this::requestGroup);
@@ -491,14 +493,28 @@ public class PlayerComparePlugin extends Plugin
 		lookups = null;
 	}
 
-	/** Blocking hiscores fetch, run by {@link LookupService} off the client thread. */
-	private PlayerStats fetch(String name, net.runelite.client.hiscore.HiscoreEndpoint endpoint) throws java.io.IOException
+	/** Non-blocking hiscores fetch, run by {@link LookupService} off the client thread without holding the executor. */
+	private CompletableFuture<PlayerStats> fetchAsync(String name, net.runelite.client.hiscore.HiscoreEndpoint endpoint)
 	{
-		HiscoreResult result = hiscoreClient.lookup(name, endpoint);
-		if (result == null)
+		CompletableFuture<HiscoreResult> pending = hiscoreClient.lookupAsync(name, endpoint);
+		if (pending == null)
 		{
-			throw new java.io.IOException("No hiscores entry for " + name);
+			CompletableFuture<PlayerStats> failed = new CompletableFuture<>();
+			failed.completeExceptionally(new java.io.IOException("No hiscores entry for " + name));
+			return failed;
 		}
+		return pending.thenApply(result ->
+		{
+			if (result == null)
+			{
+				throw new CompletionException(new java.io.IOException("No hiscores entry for " + name));
+			}
+			return toPlayerStats(name, result);
+		});
+	}
+
+	private static PlayerStats toPlayerStats(String name, HiscoreResult result)
+	{
 		Map<HiscoreSkill, PlayerStats.Stat> stats = new EnumMap<>(HiscoreSkill.class);
 		for (HiscoreSkill s : HiscoreSkill.values())
 		{
@@ -634,7 +650,7 @@ public class PlayerComparePlugin extends Plugin
 		{
 			return;
 		}
-		client.createMenuEntry(-2)
+		client.getMenu().createMenuEntry(-2)
 			.setOption(COMPARE)
 			.setTarget(event.getTarget())
 			.setType(MenuAction.RUNELITE)
