@@ -11,6 +11,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutionException;
 import net.runelite.client.hiscore.HiscoreEndpoint;
 import org.junit.Test;
@@ -21,7 +22,7 @@ public class LookupServiceTest
 	private static final long SPACING = 1_000;
 
 	/** Runs scheduled tasks when told to, advancing a fake clock by their delay. */
-	private static final class Manual implements LookupService.Scheduler
+	static final class Manual implements LookupService.Scheduler
 	{
 		long now = 1_000_000;
 		final List<long[]> delays = new ArrayList<>();
@@ -234,5 +235,101 @@ public class LookupServiceTest
 		{
 			// join rethrows the cancellation itself, unwrapped
 		}
+	}
+
+	private LookupService asyncService(List<CompletableFuture<PlayerStats>> inflight)
+	{
+		return LookupService.async((name, ep) ->
+		{
+			fetched.add(name);
+			CompletableFuture<PlayerStats> f = new CompletableFuture<>();
+			inflight.add(f);
+			return f;
+		}, clock, () -> clock.now, TTL, SPACING, 3);
+	}
+
+	@Test
+	public void asyncFetcherDoesNotBlockSchedulerAndSpacesAfterCompletion() throws Exception
+	{
+		List<CompletableFuture<PlayerStats>> inflight = new ArrayList<>();
+		LookupService s = asyncService(inflight);
+
+		CompletableFuture<PlayerStats> first = s.lookup("A", HiscoreEndpoint.NORMAL, false);
+		CompletableFuture<PlayerStats> second = s.lookup("B", HiscoreEndpoint.NORMAL, false);
+
+		assertTrue(clock.runOne());
+		assertEquals(Collections.singletonList("A"), fetched);
+		assertFalse("first lookup stays open until async fetch completes", first.isDone());
+		assertTrue("next lookup is not scheduled until the current async fetch completes", clock.tasks.isEmpty());
+
+		clock.now += 250;
+		inflight.get(0).complete(new PlayerStats("A", Collections.emptyMap(), 0));
+
+		assertTrue(first.isDone());
+		assertEquals(clock.now, first.get().fetchedAtMs());
+		assertTrue(s.cached("A", HiscoreEndpoint.NORMAL).isPresent());
+		assertFalse(second.isDone());
+		assertEquals(1, clock.tasks.size());
+		assertTrue(clock.delays.get(clock.delays.size() - 1)[0] >= SPACING);
+
+		assertTrue(clock.runOne());
+		assertEquals(2, fetched.size());
+		assertFalse(second.isDone());
+		inflight.get(1).complete(new PlayerStats("B", Collections.emptyMap(), 0));
+		assertTrue(second.isDone());
+		assertEquals(0, s.pending());
+	}
+
+	@Test
+	public void asyncFailureUnwrapsCompletionExceptionAndDoesNotStallTheQueue() throws Exception
+	{
+		List<CompletableFuture<PlayerStats>> inflight = new ArrayList<>();
+		LookupService s = asyncService(inflight);
+
+		CompletableFuture<PlayerStats> bad = s.lookup("Bad", HiscoreEndpoint.NORMAL, false);
+		CompletableFuture<PlayerStats> good = s.lookup("Good", HiscoreEndpoint.NORMAL, false);
+
+		assertTrue(clock.runOne());
+		inflight.get(0).completeExceptionally(new CompletionException(new IOException("404")));
+
+		assertTrue(bad.isCompletedExceptionally());
+		assertFalse(s.cached("Bad", HiscoreEndpoint.NORMAL).isPresent());
+		try
+		{
+			bad.get();
+		}
+		catch (ExecutionException e)
+		{
+			assertTrue("expected unwrapped IOException, got " + e.getCause(), e.getCause() instanceof IOException);
+		}
+
+		assertEquals(1, clock.tasks.size());
+		assertTrue(clock.runOne());
+		inflight.get(1).complete(new PlayerStats("Good", Collections.emptyMap(), 0));
+		assertTrue(good.isDone() && !good.isCompletedExceptionally());
+		assertEquals(0, s.pending());
+	}
+
+	@Test
+	public void closeCancelsInFlightAsyncLookupWithoutBlocking()
+	{
+		List<CompletableFuture<PlayerStats>> inflight = new ArrayList<>();
+		LookupService s = asyncService(inflight);
+
+		CompletableFuture<PlayerStats> running = s.lookup("A", HiscoreEndpoint.NORMAL, false);
+		CompletableFuture<PlayerStats> waiting = s.lookup("B", HiscoreEndpoint.NORMAL, false);
+		assertTrue(clock.runOne());
+		assertFalse(running.isDone());
+
+		s.close();
+
+		assertTrue(running.isCompletedExceptionally());
+		assertTrue(waiting.isCompletedExceptionally());
+		assertEquals(0, s.pending());
+
+		// Late completion after close must not cache or schedule anything.
+		inflight.get(0).complete(new PlayerStats("A", Collections.emptyMap(), 0));
+		assertFalse(s.cached("A", HiscoreEndpoint.NORMAL).isPresent());
+		assertTrue(clock.tasks.isEmpty());
 	}
 }

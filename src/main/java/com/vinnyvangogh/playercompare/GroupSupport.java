@@ -12,17 +12,15 @@ import net.runelite.api.Skill;
 import net.runelite.client.game.ItemEquipmentStats;
 import net.runelite.client.game.ItemManager;
 import net.runelite.client.game.ItemStats;
-import net.runelite.client.hiscore.HiscoreClient;
 import net.runelite.client.hiscore.HiscoreEndpoint;
-import net.runelite.client.hiscore.HiscoreResult;
 import net.runelite.client.hiscore.HiscoreSkill;
 import net.runelite.client.hiscore.HiscoreSkillType;
 import net.runelite.http.api.item.ItemPrice;
 
 /**
  * The game-facing side of the Group source: item data from RuneLite's {@link ItemManager} and group hiscore totals
- * from RuneLite's own {@link HiscoreClient} (the lookup the base Hiscores plugin uses, a few names at a time, only
- * when a button asks). Ported from GIM Utilities' CompareSupport; the roster half now reads the snapshot instead.
+ * queued through {@link LookupService} (throttled and cached, only when a button asks). Ported from GIM Utilities'
+ * CompareSupport; the roster half now reads the snapshot instead.
  */
 final class GroupSupport
 {
@@ -112,28 +110,30 @@ final class GroupSupport
 	}
 
 	/**
-	 * Summed hiscore experience per skill for {@code names}, on OkHttp's threads. A player not on the hiscores
-	 * counts as nothing; when none could be read at all the result is null.
+	 * Summed hiscore experience per skill for {@code names}, routed through {@link LookupService} so the 1.1 s
+	 * spacing and 10-minute cache apply. A player not on the hiscores counts as nothing; when none could be read at
+	 * all the result is null.
 	 */
-	static void groupExperience(HiscoreClient client, List<String> names, Consumer<Map<String, Long>> done)
+	static void groupExperience(LookupService lookups, List<String> names, Consumer<Map<String, Long>> done)
 	{
-		if (names.isEmpty())
+		List<String> valid = lookups == null ? Collections.emptyList() : normalizeNames(names);
+		if (valid.isEmpty())
 		{
 			done.accept(null);
 			return;
 		}
 		Map<String, Long> sum = new TreeMap<>();
-		AtomicInteger left = new AtomicInteger(names.size());
+		AtomicInteger left = new AtomicInteger(valid.size());
 		AtomicInteger read = new AtomicInteger();
-		for (String name : names)
+		for (String name : valid)
 		{
-			client.lookupAsync(name, HiscoreEndpoint.NORMAL).whenComplete((result, error) ->
+			lookups.lookup(name, HiscoreEndpoint.NORMAL, false).whenComplete((stats, error) ->
 			{
-				if (error == null && result != null)
+				if (error == null && stats != null)
 				{
 					synchronized (sum)
 					{
-						add(sum, result);
+						add(sum, stats);
 					}
 					read.incrementAndGet();
 				}
@@ -145,18 +145,37 @@ final class GroupSupport
 		}
 	}
 
-	private static void add(Map<String, Long> sum, HiscoreResult result)
+	private static List<String> normalizeNames(List<String> names)
 	{
-		if (result.getSkills() == null)
+		if (names == null || names.isEmpty())
 		{
-			return;
+			return Collections.emptyList();
 		}
-		for (Map.Entry<HiscoreSkill, net.runelite.client.hiscore.Skill> e : result.getSkills().entrySet())
+		List<String> valid = new ArrayList<>(names.size());
+		for (String raw : names)
 		{
-			String skill = skillName(e.getKey());
-			if (skill != null && e.getValue() != null && e.getValue().getExperience() > 0)
+			String normalized = PlayerName.normalize(raw);
+			if (normalized != null)
 			{
-				sum.merge(skill, e.getValue().getExperience(), Long::sum);
+				valid.add(normalized);
+			}
+		}
+		return valid;
+	}
+
+	private static void add(Map<String, Long> sum, PlayerStats stats)
+	{
+		for (HiscoreSkill skill : HiscoreSkill.values())
+		{
+			String name = skillName(skill);
+			if (name == null)
+			{
+				continue;
+			}
+			long xp = stats.score(skill);
+			if (xp > 0)
+			{
+				sum.merge(name, xp, Long::sum);
 			}
 		}
 	}

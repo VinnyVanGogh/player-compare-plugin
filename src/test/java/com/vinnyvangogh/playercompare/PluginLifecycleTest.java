@@ -1,9 +1,14 @@
 package com.vinnyvangogh.playercompare;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -11,16 +16,30 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.awt.image.BufferedImage;
+import java.io.IOException;
 import java.lang.reflect.Field;
+import java.util.EnumMap;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import net.runelite.api.Client;
+import net.runelite.api.Menu;
+import net.runelite.api.MenuAction;
+import net.runelite.api.MenuEntry;
 import net.runelite.api.Skill;
+import net.runelite.api.events.MenuEntryAdded;
+import net.runelite.api.gameval.InterfaceID;
 import net.runelite.client.callback.ClientThread;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.EventBus;
 import net.runelite.client.events.PluginMessage;
 import net.runelite.client.game.SkillIconManager;
 import net.runelite.client.hiscore.HiscoreClient;
+import net.runelite.client.hiscore.HiscoreEndpoint;
+import net.runelite.client.hiscore.HiscoreResult;
+import net.runelite.client.hiscore.HiscoreSkill;
 import net.runelite.client.menus.MenuManager;
 import net.runelite.client.ui.ClientToolbar;
 import net.runelite.client.ui.NavigationButton;
@@ -33,10 +52,13 @@ import org.mockito.ArgumentCaptor;
 public class PluginLifecycleTest
 {
 	private PlayerComparePlugin plugin;
+	private Client client;
 	private ClientToolbar toolbar;
 	private SkillIconManager icons;
 	private PlayerCompareConfig config;
 	private MenuManager menus;
+	private HiscoreClient hiscoreClient;
+	private ScheduledExecutorService executor;
 
 	@Before
 	public void setUp() throws Exception
@@ -44,9 +66,11 @@ public class PluginLifecycleTest
 		plugin = new PlayerComparePlugin();
 		toolbar = mock(ClientToolbar.class);
 		icons = mock(SkillIconManager.class);
-		Client client = mock(Client.class);
+		client = mock(Client.class);
 		config = mock(PlayerCompareConfig.class);
 		menus = mock(MenuManager.class);
+		hiscoreClient = mock(HiscoreClient.class);
+		executor = mock(ScheduledExecutorService.class);
 
 		// Like the real client: no icon exists for OVERALL, and asking for it
 		// is what crashed startUp.
@@ -61,8 +85,8 @@ public class PluginLifecycleTest
 		set("configManager", mock(ConfigManager.class));
 		set("clientToolbar", toolbar);
 		set("skillIconManager", icons);
-		set("hiscoreClient", mock(HiscoreClient.class));
-		set("executor", mock(ScheduledExecutorService.class));
+		set("hiscoreClient", hiscoreClient);
+		set("executor", executor);
 		set("menuManager", menus);
 		bus = mock(EventBus.class);
 		gimConfig = mock(ConfigManager.class);
@@ -202,5 +226,119 @@ public class PluginLifecycleTest
 		assertNotNull(img);
 		assertEquals(16, img.getWidth());
 		assertEquals(16, img.getHeight());
+	}
+
+	@Test
+	public void lookupsUseAsyncHiscoreClientWithoutBlockingExecutor() throws Exception
+	{
+		java.util.List<Runnable> scheduled = new java.util.ArrayList<>();
+		when(executor.schedule(any(Runnable.class), anyLong(), any(TimeUnit.class))).thenAnswer(inv ->
+		{
+			scheduled.add(inv.getArgument(0));
+			return null;
+		});
+
+		CompletableFuture<HiscoreResult> pending = new CompletableFuture<>();
+		when(hiscoreClient.lookupAsync("Zezima", HiscoreEndpoint.NORMAL)).thenReturn(pending);
+
+		plugin.startUp();
+		Field lookupsField = PlayerComparePlugin.class.getDeclaredField("lookups");
+		lookupsField.setAccessible(true);
+		LookupService lookups = (LookupService) lookupsField.get(plugin);
+
+		CompletableFuture<PlayerStats> statsFuture = lookups.lookup("Zezima", HiscoreEndpoint.NORMAL, false);
+		assertEquals(1, scheduled.size());
+
+		// Running the executor task returns immediately without blocking on pending.
+		scheduled.remove(0).run();
+		assertFalse(statsFuture.isDone());
+		verify(hiscoreClient).lookupAsync("Zezima", HiscoreEndpoint.NORMAL);
+		verify(hiscoreClient, never()).lookup(anyString(), any(HiscoreEndpoint.class));
+
+		Map<HiscoreSkill, net.runelite.client.hiscore.Skill> skills = new EnumMap<>(HiscoreSkill.class);
+		skills.put(HiscoreSkill.ATTACK, new net.runelite.client.hiscore.Skill(1, 99, 13_034_431L));
+		pending.complete(new HiscoreResult("Zezima", skills));
+
+		assertTrue(statsFuture.isDone());
+		assertEquals(99, statsFuture.get().level(HiscoreSkill.ATTACK));
+		assertEquals(13_034_431L, statsFuture.get().score(HiscoreSkill.ATTACK));
+	}
+
+	@Test
+	public void asyncLookupReportsMissingAndFailedResultsAsIOException() throws Exception
+	{
+		java.util.List<Runnable> scheduled = new java.util.ArrayList<>();
+		when(executor.schedule(any(Runnable.class), anyLong(), any(TimeUnit.class))).thenAnswer(inv ->
+		{
+			scheduled.add(inv.getArgument(0));
+			return null;
+		});
+
+		when(hiscoreClient.lookupAsync("Ghost", HiscoreEndpoint.NORMAL))
+			.thenReturn(CompletableFuture.completedFuture(null));
+		CompletableFuture<HiscoreResult> boom = new CompletableFuture<>();
+		boom.completeExceptionally(new IOException("hiscores unavailable"));
+		when(hiscoreClient.lookupAsync("Broken", HiscoreEndpoint.NORMAL)).thenReturn(boom);
+
+		plugin.startUp();
+		Field lookupsField = PlayerComparePlugin.class.getDeclaredField("lookups");
+		lookupsField.setAccessible(true);
+		LookupService lookups = (LookupService) lookupsField.get(plugin);
+
+		CompletableFuture<PlayerStats> ghost = lookups.lookup("Ghost", HiscoreEndpoint.NORMAL, false);
+		CompletableFuture<PlayerStats> broken = lookups.lookup("Broken", HiscoreEndpoint.NORMAL, false);
+		while (!scheduled.isEmpty())
+		{
+			scheduled.remove(0).run();
+		}
+
+		try
+		{
+			ghost.get();
+			throw new AssertionError("expected missing player to fail");
+		}
+		catch (ExecutionException e)
+		{
+			assertTrue(e.getCause() instanceof IOException);
+			assertTrue(e.getCause().getMessage().contains("Ghost"));
+		}
+
+		try
+		{
+			broken.get();
+			throw new AssertionError("expected failed lookup to fail");
+		}
+		catch (ExecutionException e)
+		{
+			assertTrue(e.getCause() instanceof IOException);
+			assertEquals("hiscores unavailable", e.getCause().getMessage());
+		}
+	}
+
+	@Test
+	@SuppressWarnings("deprecation")
+	public void menuEntryAddedUsesClientGetMenu()
+	{
+		Menu menu = mock(Menu.class);
+		MenuEntry entry = mock(MenuEntry.class);
+		when(client.getMenu()).thenReturn(menu);
+		when(menu.createMenuEntry(-2)).thenReturn(entry);
+		when(entry.setOption(anyString())).thenReturn(entry);
+		when(entry.setTarget(anyString())).thenReturn(entry);
+		when(entry.setType(any(MenuAction.class))).thenReturn(entry);
+		when(config.compareInChat()).thenReturn(true);
+
+		MenuEntryAdded event = mock(MenuEntryAdded.class);
+		when(event.getOption()).thenReturn("Message");
+		when(event.getActionParam1()).thenReturn(InterfaceID.CHATBOX << 16);
+		when(event.getTarget()).thenReturn("<col=ffffff>Zezima");
+
+		plugin.onMenuEntryAdded(event);
+
+		verify(client).getMenu();
+		verify(menu).createMenuEntry(-2);
+		verify(entry).setOption("Compare");
+		verify(entry).setType(MenuAction.RUNELITE);
+		verify(client, never()).createMenuEntry(anyInt());
 	}
 }
