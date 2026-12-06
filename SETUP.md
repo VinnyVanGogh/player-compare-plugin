@@ -5,10 +5,11 @@ The README is for players and stays short. Everything else lives here.
 ## Building
 
 ```sh
-./gradlew build         # compiles and runs the tests, including HubRulesTest
+./gradlew build         # compiles and runs the tests, including HubRulesTest and HubAssetsTest
 ./gradlew run           # launches a developer client with the plugin side-loaded
+./gradlew run -PaltHome=/path/to/alt-home  # second client profile for party testing
 python3 tools/tokens.py # Plugin Hub token count (automatic review skips > 200k)
-scripts/preflight.sh    # mechanical Plugin Hub checks before a PR
+scripts/preflight.sh    # mechanical Plugin Hub checks before a PR (pass --build to run Gradle)
 ```
 
 Logging in to the developer client uses a Jagex account:
@@ -16,10 +17,14 @@ Logging in to the developer client uses a Jagex account:
 
 ## Files on disk
 
-The plugin writes no files. Lookup results are held in memory for ten minutes
-and dropped on shutdown.
+The plugin writes no files of its own (settings are stored through RuneLite's
+`ConfigManager`). Lookup results are held in memory for ten minutes (up to 200
+entries) and dropped on shutdown.
 
 ## Screenshots
 
-README images live in `docs/images/`. Use placeholder account names
-(`GIM1`, `Member 1`), never a real player's name.
+README images live in `docs/images/`. Use placeholder account names (`GIM1`,
+`GIM2`), never a real player's name. `HubAssetsTest` verifies that
+`docs/images/compare.png` and `docs/images/leaderboard.png` exist and are 450 px
+wide (2× the 225 px panel width). See [docs/screenshots-todo.md](docs/screenshots-todo.md)
+for the capture checklist.
