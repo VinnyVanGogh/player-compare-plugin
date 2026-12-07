@@ -2,9 +2,13 @@
 
 Look up any player and compare skills, bosses and activities, with friends and clan leaderboards.
 
-| Compare | Leaderboard |
+| Compare | Leaderboard | Group |
+| --- | --- | --- |
+| ![Compare tab: two players side by side, the leader of each skill tinted in their colour](docs/images/compare.png) | ![Leaderboard tab: friends list, skill tiles and ranked players with your row highlighted](docs/images/leaderboard.png) | ![Group tab: party member skill tiles and ranked progress bars](docs/images/group.png) |
+
+| Group — Bossing | Settings |
 | --- | --- |
-| ![Compare tab: two players side by side, the leader of each skill tinted in their colour](docs/images/compare.png) | ![Leaderboard tab: your friends list and skill tiles, ready to load the ranking](docs/images/leaderboard.png) |
+| ![Group tab in Bossing view: boss kill counts coloured by group leader](docs/images/group-bossing.png) | ![Player Compare settings panel](docs/images/settings.png) |
 
 The screenshots are from a real client, with player names replaced by placeholders.
 
@@ -110,8 +114,4 @@ are bundled, from the Old School RuneScape Wiki; see
   world) works like the Hiscores plugin's *Lookup*: it only opens the panel and
   looks up that one name when you click it. Each place has its own setting.
 
-Building and setup: [SETUP.md](SETUP.md).
-
-## License
-
-BSD-2-Clause. See [LICENSE](LICENSE).
+Building and setup: [SETUP.md](SETUP.md). Licence: BSD-2-Clause ([LICENSE](LICENSE)).
