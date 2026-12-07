@@ -80,13 +80,17 @@ automated checks (`scripts/preflight.sh`, `tools/tokens.py`, `./gradlew test`).
      plugin's own panel with that player's name, sends no server actions, never
      removes or reorders existing options, and each place has its own setting.
 
-6. **Screenshots incomplete for Hub readiness**
-   - `docs/images/group.png` is missing (the panel has a third `Group` tab at
-     `PlayerComparePanel.java:170`).
-   - `docs/images/leaderboard.png` currently shows an empty ranking area below
-     `Overall` instead of populated ranked rows, and existing shots use
-     `Player A`–`Player F` instead of `GIM1`/`GIM2`.
-   - See [docs/screenshots-todo.md](screenshots-todo.md).
+6. **Screenshots status for Hub readiness**
+   - `docs/images/leaderboard.png` (populated ranked rows, `GIM1`–`GIM6`),
+     `docs/images/group.png` (Group tab Skilling leaderboard and rank bars,
+     `GIM1`–`GIM5`), `docs/images/group-bossing.png` (Group tab Bossing counts),
+     and `docs/images/settings.png` (settings panel) are cropped to 450 px wide,
+     metadata-stripped, and shown in `README.md`.
+   - `docs/images/compare.png` (Dec 3) already shows the current populated
+     Compare panel with placeholder names (`Player A`/`Player B`).
+   - Only optional follow-up shots remain in
+     [docs/screenshots-todo.md](screenshots-todo.md) (`compare-menu.png`, or
+     refreshing `compare.png` to `GIM1`/`GIM2`).
 
 7. **Repo hygiene & missing mechanical doc gate**
    - `tools/hub_ready.py` is not present in this repository (only
@@ -118,8 +122,8 @@ automated checks (`scripts/preflight.sh`, `tools/tokens.py`, `./gradlew test`).
    ```
    (`not live yet` confirms the slug is available.)
 2. Finish in-game testing on `./gradlew run` at the exact commit SHA to be
-   submitted, capture the screenshots in `docs/screenshots-todo.md`, and run
-   `scripts/preflight.sh --build`.
+   submitted, capture any optional shots in `docs/screenshots-todo.md` if
+   desired, and run `scripts/preflight.sh --build`.
 3. Confirm `https://github.com/VinnyVanGogh/player-compare-plugin` is public
    before opening the PR on `runelite/plugin-hub`.
 
