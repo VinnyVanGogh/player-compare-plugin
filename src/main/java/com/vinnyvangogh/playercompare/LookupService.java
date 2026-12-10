@@ -129,7 +129,18 @@ final class LookupService
 		return PlayerName.key(name) + "|" + endpoint.name();
 	}
 
-	/** A fresh cached result, or empty. Never fetches. */
+	/** Current clock reading in milliseconds. */
+	long nowMs()
+	{
+		return clock.getAsLong();
+	}
+
+	/** Cache lifetime in milliseconds. */
+	long ttlMs()
+	{
+		return ttlMs;
+	}
+
 	synchronized Optional<PlayerStats> cached(String name, HiscoreEndpoint endpoint)
 	{
 		PlayerStats s = cache.get(cacheKey(name, endpoint));

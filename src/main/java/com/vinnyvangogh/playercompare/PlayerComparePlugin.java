@@ -23,16 +23,20 @@ import net.runelite.api.Friend;
 import net.runelite.api.GameState;
 import net.runelite.api.MenuAction;
 import net.runelite.api.Player;
+import net.runelite.api.events.ClanChannelChanged;
+import net.runelite.api.events.GameStateChanged;
+import net.runelite.api.events.GameTick;
 import net.runelite.api.events.MenuEntryAdded;
 import net.runelite.api.events.MenuOptionClicked;
+import net.runelite.api.events.StatChanged;
+import net.runelite.api.events.VarbitChanged;
 import net.runelite.api.gameval.InterfaceID;
+import net.runelite.api.gameval.VarbitID;
 import net.runelite.api.widgets.WidgetUtil;
 import net.runelite.client.menus.MenuManager;
 import net.runelite.api.Skill;
 import net.runelite.api.clan.ClanChannel;
 import net.runelite.api.clan.ClanChannelMember;
-import net.runelite.api.events.ClanChannelChanged;
-import net.runelite.api.events.GameStateChanged;
 import net.runelite.client.callback.ClientThread;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.EventBus;
@@ -155,6 +159,9 @@ public class PlayerComparePlugin extends Plugin
 
 	/** Notes show once per client session, not on every relog. */
 	private boolean notesShownThisSession;
+	/** Client-thread tick gate so StatChanged rebuilds selfStats at most once per tick. */
+	private int lastSelfStatsTick = -1;
+	private boolean selfStatsDirty;
 
 	private LookupService lookups;
 	private PlayerComparePanel panel;
@@ -490,6 +497,8 @@ public class PlayerComparePlugin extends Plugin
 			lookups.close();
 		}
 		notesShownThisSession = false;
+		lastSelfStatsTick = -1;
+		selfStatsDirty = false;
 		panel = null;
 		navButton = null;
 		lookups = null;
@@ -529,14 +538,125 @@ public class PlayerComparePlugin extends Plugin
 		return new PlayerStats(name, stats, 0);
 	}
 
-	/** Reads your friends list and clan chat on the client thread, then hands the names to the panel. */
+	/** Builds live in-game stats for the logged-in player from client skill levels and XP (rank -1). */
+	static PlayerStats buildSelfStats(Client client, String name, long nowMs)
+	{
+		Map<HiscoreSkill, PlayerStats.Stat> stats = new EnumMap<>(HiscoreSkill.class);
+		long summedLevels = 0;
+		long summedXp = 0;
+		for (Skill s : Skill.values())
+		{
+			if (s == Skill.OVERALL)
+			{
+				continue;
+			}
+			int level = client.getRealSkillLevel(s);
+			long xp = client.getSkillExperience(s);
+			summedLevels += level;
+			summedXp += xp;
+			HiscoreSkill hs = toHiscoreSkill(s);
+			if (hs != null)
+			{
+				stats.put(hs, new PlayerStats.Stat(PlayerStats.UNKNOWN, level, xp));
+			}
+		}
+		long totalLevel = client.getTotalLevel();
+		if (totalLevel <= 0 && summedLevels > 0)
+		{
+			totalLevel = summedLevels;
+		}
+		long totalXp = Math.max(summedXp, client.getOverallExperience());
+		stats.put(HiscoreSkill.OVERALL, new PlayerStats.Stat(PlayerStats.UNKNOWN, totalLevel, totalXp));
+		int combat = client.getLocalPlayer() == null ? -1 : client.getLocalPlayer().getCombatLevel();
+		return new PlayerStats(name, stats, nowMs, combat);
+	}
+
+	private static HiscoreSkill toHiscoreSkill(Skill skill)
+	{
+		try
+		{
+			return HiscoreSkill.valueOf(skill.name());
+		}
+		catch (IllegalArgumentException missing)
+		{
+			return null;
+		}
+	}
+
+	/** Reads your own account status from the client varbit (VarbitID.IRONMAN = 1777) with zero network calls. */
+	static AccountDetector.Status readSelfAccount(Client client)
+	{
+		return AccountDetector.Status.fromVarbit(
+			client.getVarbitValue(VarbitID.IRONMAN),
+			client.getVarbitValue(VarbitID.IRONMAN_HARDCORE_DEAD));
+	}
+
+	private static Map<String, Integer> buildSelfLevels(Client client)
+	{
+		Map<String, Integer> levels = new java.util.LinkedHashMap<>();
+		for (Skill s : Skill.values())
+		{
+			if (s != Skill.OVERALL)
+			{
+				levels.put(s.name(), client.getRealSkillLevel(s));
+			}
+		}
+		levels.put(HiscoreSkill.OVERALL.name(), client.getTotalLevel());
+		levels.put("COMBAT", client.getLocalPlayer() == null ? 0 : client.getLocalPlayer().getCombatLevel());
+		return levels;
+	}
+
+	/** Client thread: rebuilds live selfStats and hands them to the panel on the Swing EDT. */
+	private void publishSelfStats()
+	{
+		PlayerComparePanel p = panel;
+		if (p == null)
+		{
+			return;
+		}
+		if (client.getGameState() != GameState.LOGGED_IN || client.getLocalPlayer() == null)
+		{
+			SwingUtilities.invokeLater(() ->
+			{
+				p.setSelfStats(null, null);
+				p.setSelfLevels(Collections.emptyMap());
+			});
+			return;
+		}
+		String selfName = PlayerName.normalize(client.getLocalPlayer().getName());
+		if (selfName == null)
+		{
+			return;
+		}
+		PlayerStats self = buildSelfStats(client, selfName, System.currentTimeMillis());
+		AccountDetector.Status status = readSelfAccount(client);
+		Map<String, Integer> levels = buildSelfLevels(client);
+		SwingUtilities.invokeLater(() ->
+		{
+			p.setSelfStats(self, status);
+			p.setSelfLevels(levels);
+		});
+	}
+
+	/** Reads your friends list, clan chat and live own stats on the client thread, then hands them to the panel. */
 	private void refreshRoster()
 	{
 		clientThread.invoke(() ->
 		{
+			PlayerComparePanel p = panel;
 			if (client.getGameState() != GameState.LOGGED_IN || client.getLocalPlayer() == null)
 			{
-				publish(Roster.EMPTY);
+				lastSelfStatsTick = -1;
+				selfStatsDirty = false;
+				if (p != null)
+				{
+					SwingUtilities.invokeLater(() ->
+					{
+						p.setSelfStats(null, null);
+						p.setSelfLevels(Collections.emptyMap());
+						p.setRoster(Roster.EMPTY);
+					});
+				}
 				return;
 			}
 			List<String> friends = new ArrayList<>();
@@ -557,33 +677,68 @@ public class PlayerComparePlugin extends Plugin
 					clan.add(m.getName());
 				}
 			}
-			publish(Roster.of(client.getLocalPlayer().getName(), friends, clan));
-
-			// Your own levels, read from the game client (no lookup), so the leaderboard tiles are never empty.
-			Map<String, Integer> levels = new java.util.LinkedHashMap<>();
-			for (Skill s : Skill.values())
-			{
-				if (s != Skill.OVERALL)
-				{
-					levels.put(s.name(), client.getRealSkillLevel(s));
-				}
-			}
-			levels.put(HiscoreSkill.OVERALL.name(), client.getTotalLevel());
-			levels.put("COMBAT", client.getLocalPlayer().getCombatLevel());
-			PlayerComparePanel p = panel;
+			Roster roster = Roster.of(client.getLocalPlayer().getName(), friends, clan);
+			PlayerStats self = roster.self == null ? null
+				: buildSelfStats(client, roster.self, System.currentTimeMillis());
+			AccountDetector.Status status = readSelfAccount(client);
+			Map<String, Integer> levels = buildSelfLevels(client);
+			lastSelfStatsTick = client.getTickCount();
+			selfStatsDirty = false;
 			if (p != null)
 			{
-				SwingUtilities.invokeLater(() -> p.setSelfLevels(levels));
+				SwingUtilities.invokeLater(() ->
+				{
+					p.setSelfStats(self, status);
+					p.setSelfLevels(levels);
+					p.setRoster(roster);
+				});
 			}
 		});
 	}
 
-	private void publish(Roster roster)
+	/** Refreshes live selfStats on XP/level changes at most once per game tick. */
+	@Subscribe
+	public void onStatChanged(StatChanged event)
 	{
-		PlayerComparePanel p = panel;
-		if (p != null)
+		if (client.getGameState() != GameState.LOGGED_IN || client.getLocalPlayer() == null)
 		{
-			SwingUtilities.invokeLater(() -> p.setRoster(roster));
+			return;
+		}
+		int tick = client.getTickCount();
+		if (tick != lastSelfStatsTick)
+		{
+			lastSelfStatsTick = tick;
+			selfStatsDirty = false;
+			publishSelfStats();
+		}
+		else
+		{
+			selfStatsDirty = true;
+		}
+	}
+
+	@Subscribe
+	public void onGameTick(GameTick event)
+	{
+		if (!selfStatsDirty)
+		{
+			return;
+		}
+		selfStatsDirty = false;
+		if (client.getGameState() != GameState.LOGGED_IN || client.getLocalPlayer() == null)
+		{
+			return;
+		}
+		lastSelfStatsTick = client.getTickCount();
+		publishSelfStats();
+	}
+
+	@Subscribe
+	public void onVarbitChanged(VarbitChanged event)
+	{
+		if (event.getVarbitId() == VarbitID.IRONMAN || event.getVarbitId() == VarbitID.IRONMAN_HARDCORE_DEAD)
+		{
+			selfStatsDirty = true;
 		}
 	}
 
@@ -618,6 +773,8 @@ public class PlayerComparePlugin extends Plugin
 	{
 		if (event.getGameState() == GameState.LOGGED_IN || event.getGameState() == GameState.LOGIN_SCREEN)
 		{
+			lastSelfStatsTick = -1;
+			selfStatsDirty = false;
 			refreshRoster();
 		}
 		if (event.getGameState() == GameState.LOGGED_IN && !notesShownThisSession)

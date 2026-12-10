@@ -22,7 +22,7 @@ RuneLite Plugin Hub. Never automate game input.
 
 *(Done: `docs/images/leaderboard.png`, `docs/images/group.png`, `docs/images/group-bossing.png`, and `docs/images/settings.png` are captured, cleaned with `GIM1`–`GIM6` placeholders, cropped to 450 px wide, metadata-stripped, and added to [README.md](../README.md).)*
 
-1. **Compare tab — `docs/images/compare.png`** *(optional refresh — Dec 3 shot already shows the current populated panel with `Player A`/`Player B` placeholders)*
+1. **Compare tab — `docs/images/compare.png`** *(refresh recommended: your column now shows the `live` tag beneath your name)*
    - **Where to stand:** Any quiet spot with no other players nearby (e.g. a
      quiet bank or player-owned house) and public chat cleared or hidden.
    - **What to open:** Click the **Player Compare** sidebar icon and select the
@@ -33,8 +33,9 @@ RuneLite Plugin Hub. Never automate game input.
      tinted winning cells show clearly.
    - **Must show:** Top account-type row (`Auto` + hiscores icons), tab bar,
      both player slots, `+ Add a third player`, category icons, `All` / `Behind`
-     / `Ahead` + refresh button, `updated ...` status line, and the side-by-side
-     skill level table with leaders tinted in their colour.
+     / `Ahead` + refresh button, `updated ...` status line, the `live` tag under
+     your column header, and the side-by-side skill level table with leaders
+     tinted in their colour.
    - **Placeholders:** Replace both header names and any visible slot name with
      `GIM1` and `GIM2`. Resize to 450 px wide and strip PNG metadata.
 

@@ -24,12 +24,11 @@ it), like the base Hiscores plugin.
 **Compare.** Two players side by side, and **+ Add a third player** for a third:
 you, someone from your friends list or clan chat, or type any name and press
 Enter. Right-click *Compare* on a player in chat, your friends list, the clan
-lists or the world opens the panel with that player picked. As soon as two are
-picked you get one table of every skill, boss, activity or minigame the hiscores
-have for them, with the highest number tinted in that player's colour. The icons
-above the table switch between Skilling, Bossing, Clues and activities, and
-Minigames. *All*, *Behind* and *Ahead* show every row, or only the rows where
-player 1 trails or leads.
+lists or the world opens the panel with that player picked. Your own skills,
+total and combat come live from the game client (tagged *live*, including
+unranked skills), and your hiscores are only looked up when you open Bossing,
+Clues and activities, or Minigames. The icons above the table switch categories;
+*All*, *Behind* and *Ahead* show every row, or only where player 1 trails or leads.
 
 **Leaderboard.** Choose whose names to draw from (your friends, your clan chat,
 or both), select who to load, and rank them for any skill, boss or activity.
@@ -66,10 +65,12 @@ for a member shows `?` and never counts as a loss.
 
 ## Data
 
-Everything comes from the **public OSRS hiscores**, through RuneLite's own
-hiscores client (the one the base Hiscores plugin uses). Nothing else is
-contacted. A name is looked up only when you pick or type it, load it on the
-leaderboard, press *Compare with this group* on the Group tab, or (while the
+Your own skills, total, combat level and account type on Compare come straight
+from the game client. Other players' stats (and your own bosses, clues and
+activities when opened) come from the **public OSRS hiscores**, through
+RuneLite's own hiscores client (the one the base Hiscores plugin uses). Nothing
+else is contacted. A name is looked up only when you pick or type it, load it on
+the leaderboard, press *Compare with this group* on the Group tab, or (while the
 Group tab is open) is in the RuneLite Party you joined; nearby players are never
 read, and nothing is saved to disk.
 
