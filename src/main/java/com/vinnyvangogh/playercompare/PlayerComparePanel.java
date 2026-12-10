@@ -116,6 +116,7 @@ class PlayerComparePanel extends PluginPanel
 
 	// Group tab
 	private final JTabbedPane tabs = new JTabbedPane();
+	private JComponent compareTab;
 	private JComponent groupTab;
 	private Runnable groupShown;
 	private volatile boolean active;
@@ -137,7 +138,8 @@ class PlayerComparePanel extends PluginPanel
 		add(accountRow(), BorderLayout.NORTH);
 
 		tabs.setFont(tabs.getFont().deriveFont(TEXT));
-		tabs.addTab("Compare", compareTab());
+		compareTab = compareTab();
+		tabs.addTab("Compare", compareTab);
 		tabs.addTab("Leaderboard", leaderboardTab());
 		tabs.addChangeListener(e -> groupTabChanged());
 		add(tabs, BorderLayout.CENTER);
@@ -180,6 +182,27 @@ class PlayerComparePanel extends PluginPanel
 	boolean hasGroupTab()
 	{
 		return groupTab != null && tabs.indexOfComponent(groupTab) >= 0;
+	}
+
+	/** Brings the Compare tab to the front. */
+	void showCompareTab()
+	{
+		if (compareTab != null)
+		{
+			tabs.setSelectedComponent(compareTab);
+		}
+	}
+
+	/** Whether the Compare tab is currently selected, for tests. */
+	boolean compareSelected()
+	{
+		return compareTab != null && tabs.getSelectedComponent() == compareTab;
+	}
+
+	/** Text currently in a compare slot, for tests. */
+	String sideText(int index)
+	{
+		return index >= 0 && index < sides.size() ? selected(sides.get(index)) : null;
 	}
 
 	/** Brings the Group tab to the front when another plugin asks to open it. */
@@ -508,6 +531,7 @@ class PlayerComparePanel extends PluginPanel
 		{
 			return;
 		}
+		showCompareTab();
 		for (JComboBox<String> box : sides)
 		{
 			String have = selected(box);

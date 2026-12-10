@@ -464,6 +464,13 @@ public class PlayerComparePlugin extends Plugin
 					}
 				});
 				break;
+			case LOOKUP:
+				String name = GroupBridge.lookupName(message.getData());
+				if (name != null)
+				{
+					compare(name);
+				}
+				break;
 			case BYE:
 				groupSnapshot = null;
 				refreshGroup();
@@ -703,15 +710,19 @@ public class PlayerComparePlugin extends Plugin
 
 	private void compare(String name)
 	{
-		PlayerComparePanel p = panel;
-		if (p == null)
+		if (panel == null)
 		{
 			return;
 		}
 		SwingUtilities.invokeLater(() ->
 		{
-			p.compareWith(name);
-			clientToolbar.openPanel(navButton);
+			PlayerComparePanel p = panel;
+			NavigationButton nav = navButton;
+			if (p != null && nav != null)
+			{
+				p.compareWith(name);
+				clientToolbar.openPanel(nav);
+			}
 		});
 	}
 

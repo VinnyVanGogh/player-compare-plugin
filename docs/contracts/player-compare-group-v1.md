@@ -97,6 +97,14 @@ What Player Compare derives from it (all moved code, see the port list):
 `{v, source, view: "group"}`: the player pressed **Open group compare** in GIM. Player Compare opens (selects)
 its sidebar panel and shows the Group source. GIM always sends a `snapshot` just before. Fixture `open.json`.
 
+### `lookup` (lookup-v1)
+
+`{v, source, name}`: any plugin (not only GIM) may ask Player Compare to look up a single player on an explicit
+player click. Player Compare accepts any non-empty `source` other than `"player-compare"`, ignores unknown `v`,
+validates `name` against RuneLite name rules (length 1 to 12), switches to the Compare tab with the name filled
+in, runs the lookup as if typed, and opens its sidebar panel. Full spec: `docs/contracts/player-compare-lookup-v1.md`.
+Fixture: `src/test/resources/contracts/player-compare-lookup-v1/lookup.json`.
+
 ### `bye`
 
 `{v, source}`: GIM is stopping. Fixture `bye.json`.

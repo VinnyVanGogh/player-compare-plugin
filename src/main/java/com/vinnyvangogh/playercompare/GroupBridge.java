@@ -19,21 +19,22 @@ final class GroupBridge
 	/** What this plugin puts in {@code source}. */
 	static final String SOURCE = "player-compare";
 
-	// Any other plugin to Player Compare (optional richer figures).
+	// Any other plugin to Player Compare (optional richer figures or a player lookup).
 	static final String HELLO = "hello";
 	static final String SNAPSHOT = "snapshot";
 	static final String OPEN = "open";
+	static final String LOOKUP = "lookup";
 	/** Both ways: the sender is stopping. */
 	static final String BYE = "bye";
 	// Player Compare to the other plugin.
 	static final String READY = "ready";
 	static final String REQUEST = "request";
 
-	/** What a message from GIM asks for. */
+	/** What an incoming message asks for. */
 	enum Kind
 	{
 		/** Not for us: another namespace, our own message, an unknown version or name. */
-		IGNORE, HELLO, SNAPSHOT, OPEN, BYE
+		IGNORE, HELLO, SNAPSHOT, OPEN, LOOKUP, BYE
 	}
 
 	private GroupBridge()
@@ -70,7 +71,7 @@ final class GroupBridge
 		return new PluginMessage(NAMESPACE, name, data);
 	}
 
-	/** Reads a message off the bus: only GIM's, only a version this plugin knows (any {@code Number} for {@code v}). */
+	/** Reads a message off the bus: any other plugin, only a version this plugin knows (any {@code Number} for {@code v}). */
 	static Kind kind(PluginMessage m)
 	{
 		Map<String, Object> data = m == null ? null : m.getData();
@@ -80,7 +81,12 @@ final class GroupBridge
 		}
 		// Any other plugin may send; only a message without a sender, or our own echo, is dropped.
 		Object source = data.get("source");
-		if (!(source instanceof String) || ((String) source).trim().isEmpty() || SOURCE.equals(source))
+		if (!(source instanceof String))
+		{
+			return Kind.IGNORE;
+		}
+		String sender = ((String) source).trim();
+		if (sender.isEmpty() || SOURCE.equals(sender))
 		{
 			return Kind.IGNORE;
 		}
@@ -97,10 +103,23 @@ final class GroupBridge
 				return Kind.SNAPSHOT;
 			case OPEN:
 				return Kind.OPEN;
+			case LOOKUP:
+				return Kind.LOOKUP;
 			case BYE:
 				return Kind.BYE;
 			default:
 				return Kind.IGNORE;
 		}
+	}
+
+	/** Validates and normalizes the target name of a {@code lookup} message, or null when missing or invalid. */
+	static String lookupName(Map<?, ?> data)
+	{
+		Object raw = data == null ? null : data.get("name");
+		if (!(raw instanceof String))
+		{
+			return null;
+		}
+		return PlayerName.normalize((String) raw);
 	}
 }
