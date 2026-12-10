@@ -21,6 +21,12 @@ The plugin writes no files of its own (settings are stored through RuneLite's
 `ConfigManager`). Lookup results are held in memory for ten minutes (up to 200
 entries) and dropped on shutdown.
 
+## Sidebar position
+
+`player-compare.sidebarPosition` (default 7, range -99 to 99) sets the
+sidebar icon's priority. Lower sits nearer the top. Changing it removes and
+re-adds the navigation button at once, with the same panel.
+
 ## Screenshots
 
 README images live in `docs/images/`. Use placeholder account names (`GIM1`,

@@ -189,12 +189,7 @@ public class PlayerComparePlugin extends Plugin
 		}
 		panel = new PlayerComparePanel(lookups, config, configManager, icons, this::refreshRoster);
 
-		navButton = NavigationButton.builder()
-			.tooltip("Player Compare")
-			.icon(NavIcon.create())
-			.priority(7)
-			.panel(panel)
-			.build();
+		navButton = buildNavButton();
 		clientToolbar.addNavigation(navButton);
 		syncPlayerOption();
 
@@ -721,12 +716,39 @@ public class PlayerComparePlugin extends Plugin
 		refreshRoster();
 	}
 
+	private NavigationButton buildNavButton()
+	{
+		return NavigationButton.builder()
+			.tooltip("Player Compare")
+			.icon(NavIcon.create())
+			.priority(config.sidebarPosition())
+			.panel(panel)
+			.build();
+	}
+
+	/** Swaps the sidebar button for one at the new position, same panel. */
+	private void rebuildNavButton()
+	{
+		if (navButton == null || panel == null)
+		{
+			return;
+		}
+		clientToolbar.removeNavigation(navButton);
+		navButton = buildNavButton();
+		clientToolbar.addNavigation(navButton);
+	}
+
 	@Subscribe
 	public void onConfigChanged(ConfigChanged event)
 	{
 		if (PlayerCompareConfig.GROUP.equals(event.getGroup()))
 		{
 			syncPlayerOption();
+		}
+		if (PlayerCompareConfig.GROUP.equals(event.getGroup())
+			&& PlayerCompareConfig.SIDEBAR_POSITION_KEY.equals(event.getKey()))
+		{
+			rebuildNavButton();
 		}
 		if (PlayerCompareConfig.GROUP.equals(event.getGroup()) && panel != null)
 		{
