@@ -194,6 +194,48 @@ public class PluginLifecycleTest
 	}
 
 	@Test
+	public void sidebarPositionDefaultsToSeven()
+	{
+		PlayerCompareConfig real = new PlayerCompareConfig() { };
+		assertEquals(7, real.sidebarPosition());
+		assertEquals("sidebarPosition", PlayerCompareConfig.SIDEBAR_POSITION_KEY);
+	}
+
+	@Test
+	public void sidebarPositionChangeRebuildsTheButtonWithTheSamePanel() throws Exception
+	{
+		when(config.sidebarPosition()).thenReturn(7);
+		plugin.startUp();
+		ArgumentCaptor<NavigationButton> first = ArgumentCaptor.forClass(NavigationButton.class);
+		verify(toolbar).addNavigation(first.capture());
+		assertEquals(7, first.getValue().getPriority());
+
+		when(config.sidebarPosition()).thenReturn(-3);
+		net.runelite.client.events.ConfigChanged ev = new net.runelite.client.events.ConfigChanged();
+		ev.setGroup("player-compare");
+		ev.setKey("sidebarPosition");
+		plugin.onConfigChanged(ev);
+
+		verify(toolbar).removeNavigation(first.getValue());
+		ArgumentCaptor<NavigationButton> all = ArgumentCaptor.forClass(NavigationButton.class);
+		verify(toolbar, org.mockito.Mockito.times(2)).addNavigation(all.capture());
+		NavigationButton second = all.getAllValues().get(1);
+		assertEquals(-3, second.getPriority());
+		assertEquals(first.getValue().getPanel(), second.getPanel());
+	}
+
+	@Test
+	public void otherKeyChangesDoNotRebuildTheButton() throws Exception
+	{
+		plugin.startUp();
+		net.runelite.client.events.ConfigChanged ev = new net.runelite.client.events.ConfigChanged();
+		ev.setGroup("player-compare");
+		ev.setKey("pageSize");
+		plugin.onConfigChanged(ev);
+		verify(toolbar, never()).removeNavigation(any());
+	}
+
+	@Test
 	public void shutDownRemovesTheButton() throws Exception
 	{
 		plugin.startUp();

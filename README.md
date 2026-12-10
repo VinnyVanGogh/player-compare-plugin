@@ -84,6 +84,7 @@ are bundled, from the Old School RuneScape Wiki; see
 | --- | --- | --- |
 | Leaderboard from | Friends and clan | Whose names the leaderboard offers: friends, clan chat or both |
 | Players per load | 20 | How many players one *Next* press looks up (5 to 50) |
+| Sidebar position (`player-compare.sidebarPosition`) | 7 | Where the icon sits in the sidebar, -99 to 99. Lower is nearer the top. Applies at once |
 | Compare in chat | On | Adds a right-click *Compare* to player names in chat |
 | Compare in friends list | On | Adds *Compare* to names in your friends list |
 | Compare in clan | On | Adds *Compare* to names in the clan member lists |

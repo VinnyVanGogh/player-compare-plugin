@@ -38,6 +38,21 @@ public interface PlayerCompareConfig extends Config
 	/** GIM Utilities' config group, read only, to copy the two Group settings above once. */
 	String GIM_GROUP = "gimutilities";
 
+	/** Frozen with the group: where the sidebar icon sits (lower is nearer the top). */
+	String SIDEBAR_POSITION_KEY = "sidebarPosition";
+
+	@ConfigItem(
+		keyName = SIDEBAR_POSITION_KEY,
+		name = "Sidebar position",
+		description = "Where the Player Compare icon sits in the sidebar. Lower numbers sit nearer the top",
+		position = 100
+	)
+	@Range(min = -99, max = 99)
+	default int sidebarPosition()
+	{
+		return 7;
+	}
+
 	@ConfigItem(
 		keyName = SOURCE_KEY,
 		name = "Leaderboard from",
