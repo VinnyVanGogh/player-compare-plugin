@@ -402,6 +402,33 @@ class PlayerComparePanel extends PluginPanel
 		refreshTiles();
 	}
 
+	private void clearSelfHiscores()
+	{
+		selfHiscores = null;
+		selfHiscoresEndpoint = null;
+		selfHiscoreFailed = false;
+		selfHiscoreFailedAtMs = 0;
+	}
+
+	private boolean refreshComparedSelfStats()
+	{
+		boolean updated = false;
+		for (int i = 0; i < compared.size() && i < comparedIsSelf.size(); i++)
+		{
+			if (!comparedIsSelf.get(i))
+			{
+				continue;
+			}
+			compared.set(i, effectiveSelfStats());
+			if (endpoint == null && i < comparedStatuses.size())
+			{
+				comparedStatuses.set(i, selfAccount);
+			}
+			updated = true;
+		}
+		return updated;
+	}
+
 	/**
 	 * Event thread. Live skills, total, combat and account status from the game
 	 * client. Re-renders any open Compare that includes you without any hiscores
@@ -413,36 +440,17 @@ class PlayerComparePanel extends PluginPanel
 		{
 			selfStats = null;
 			selfAccount = null;
-			selfHiscores = null;
-			selfHiscoresEndpoint = null;
-			selfHiscoreFailed = false;
-			selfHiscoreFailedAtMs = 0;
+			clearSelfHiscores();
 			return;
 		}
 		if (selfStats != null && !PlayerName.key(selfStats.name()).equals(PlayerName.key(stats.name())))
 		{
-			selfHiscores = null;
-			selfHiscoresEndpoint = null;
-			selfHiscoreFailed = false;
-			selfHiscoreFailedAtMs = 0;
+			clearSelfHiscores();
 		}
 		selfStats = stats;
 		selfAccount = status != null ? status : AccountDetector.Status.of(HiscoreEndpoint.NORMAL);
 
-		boolean updatedCompare = false;
-		for (int i = 0; i < compared.size() && i < comparedIsSelf.size(); i++)
-		{
-			if (comparedIsSelf.get(i))
-			{
-				compared.set(i, effectiveSelfStats());
-				if (endpoint == null && i < comparedStatuses.size())
-				{
-					comparedStatuses.set(i, selfAccount);
-				}
-				updatedCompare = true;
-			}
-		}
-		if (updatedCompare)
+		if (refreshComparedSelfStats())
 		{
 			renderCompare();
 		}
@@ -509,44 +517,47 @@ class PlayerComparePanel extends PluginPanel
 			&& lookups.nowMs() - selfHiscoreFailedAtMs < lookups.ttlMs();
 	}
 
+	private void setComparedSelfFailure(boolean failed, boolean refreshStats)
+	{
+		for (int i = 0; i < comparedIsSelf.size(); i++)
+		{
+			if (!comparedIsSelf.get(i))
+			{
+				continue;
+			}
+			if (refreshStats && i < compared.size())
+			{
+				compared.set(i, effectiveSelfStats());
+			}
+			if (i < comparedHiscoreFailed.size())
+			{
+				comparedHiscoreFailed.set(i, failed);
+			}
+		}
+	}
+
 	private void onCompareCategorySelected(Metric.Category c)
 	{
 		compareCategory = c;
-		if (needsSelfHiscores() && hasSelfInCompare() && selfStats != null)
+		if (!needsSelfHiscores() || !hasSelfInCompare() || selfStats == null)
 		{
-			HiscoreEndpoint ep = selfTargetEndpoint();
-			if (lookups.cached(selfStats.name(), ep).isPresent())
-			{
-				for (int i = 0; i < compared.size() && i < comparedIsSelf.size(); i++)
-				{
-					if (comparedIsSelf.get(i))
-					{
-						compared.set(i, effectiveSelfStats());
-						if (i < comparedHiscoreFailed.size())
-						{
-							comparedHiscoreFailed.set(i, false);
-						}
-					}
-				}
-				renderCompare();
-				return;
-			}
-			if (isSelfHiscoreRecentlyFailed(ep))
-			{
-				for (int i = 0; i < comparedIsSelf.size(); i++)
-				{
-					if (comparedIsSelf.get(i) && i < comparedHiscoreFailed.size())
-					{
-						comparedHiscoreFailed.set(i, true);
-					}
-				}
-				renderCompare();
-				return;
-			}
-			autoCompare(false);
+			renderCompare();
 			return;
 		}
-		renderCompare();
+		HiscoreEndpoint ep = selfTargetEndpoint();
+		if (lookups.cached(selfStats.name(), ep).isPresent())
+		{
+			setComparedSelfFailure(false, true);
+			renderCompare();
+			return;
+		}
+		if (isSelfHiscoreRecentlyFailed(ep))
+		{
+			setComparedSelfFailure(true, false);
+			renderCompare();
+			return;
+		}
+		autoCompare(false);
 	}
 
 	void onConfigChanged()
@@ -824,6 +835,121 @@ class PlayerComparePanel extends PluginPanel
 		return new ResolvedSide(name, matchesSelf);
 	}
 
+	private List<ResolvedSide> collectPickedSides(String[] problem)
+	{
+		List<ResolvedSide> picked = new ArrayList<>();
+		for (JComboBox<String> box : sides)
+		{
+			ResolvedSide side = resolveSide(box, problem);
+			if (problem[0] != null)
+			{
+				return null;
+			}
+			if (side != null && picked.stream().noneMatch(x -> x.name.equalsIgnoreCase(side.name)))
+			{
+				picked.add(side);
+			}
+		}
+		return picked;
+	}
+
+	private CompletableFuture<SideResult> lookupSideFuture(
+		ResolvedSide side, HiscoreEndpoint override, boolean fetchSelfHiscores, boolean force)
+	{
+		if (side.isSelf)
+		{
+			return resolveSelfFuture(side.name, fetchSelfHiscores, force);
+		}
+		CompletableFuture<AccountDetector.Found> f = override == null
+			? AccountDetector.detect(lookups, side.name, detectionCache, force)
+			: lookups.lookup(side.name, override, force).thenApply(s -> new AccountDetector.Found(s, override));
+		return f.thenApply(found -> new SideResult(
+			found.stats, found.status(), false, found.stats, found.endpoint, true, false));
+	}
+
+	private String firstFailedName(List<ResolvedSide> picked, List<CompletableFuture<SideResult>> futures)
+	{
+		for (int i = 0; i < futures.size(); i++)
+		{
+			if (futures.get(i).isCompletedExceptionally())
+			{
+				return picked.get(i).name;
+			}
+		}
+		return picked.get(0).name;
+	}
+
+	private PlayerStats applySelfResult(SideResult r)
+	{
+		if (r.hiscoreFetched)
+		{
+			if (r.hiscoreFailed)
+			{
+				selfHiscores = null;
+				selfHiscoresEndpoint = r.hiscoreEndpoint;
+				selfHiscoreFailed = true;
+				selfHiscoreFailedAtMs = lookups.nowMs();
+			}
+			else if (r.hiscore != null)
+			{
+				selfHiscores = r.hiscore;
+				selfHiscoresEndpoint = r.hiscoreEndpoint;
+				selfHiscoreFailed = false;
+			}
+		}
+		return r.hiscore != null ? r.hiscore
+			: (selfHiscores != null && selfHiscoresEndpoint == selfTargetEndpoint() ? selfHiscores : null);
+	}
+
+	private void applyCompareResults(
+		int seq, List<ResolvedSide> picked, List<CompletableFuture<SideResult>> futures, Throwable err)
+	{
+		if (seq != compareSeq)
+		{
+			return;
+		}
+		if (err != null)
+		{
+			compareStatus.setText(failure(firstFailedName(picked, futures)));
+			return;
+		}
+		List<PlayerStats> stats = new ArrayList<>();
+		List<AccountDetector.Status> statuses = new ArrayList<>();
+		List<Boolean> isSelfList = new ArrayList<>();
+		List<Boolean> failedList = new ArrayList<>();
+		long oldest = Long.MAX_VALUE;
+		for (CompletableFuture<SideResult> f : futures)
+		{
+			SideResult r = f.join();
+			statuses.add(r.status);
+			isSelfList.add(r.isSelf);
+			failedList.add(r.isSelf && r.hiscoreFailed);
+			if (r.isSelf)
+			{
+				PlayerStats live = selfStats != null ? selfStats : r.stats;
+				PlayerStats hs = applySelfResult(r);
+				stats.add(PlayerStats.mergeLive(live, hs));
+				if (hs != null)
+				{
+					oldest = Math.min(oldest, hs.fetchedAtMs());
+				}
+			}
+			else
+			{
+				stats.add(r.stats);
+				oldest = Math.min(oldest, r.stats.fetchedAtMs());
+			}
+		}
+		compared = stats;
+		comparedStatuses = statuses;
+		comparedIsSelf = isSelfList;
+		comparedHiscoreFailed = failedList;
+		compareStatus.setText(oldest == Long.MAX_VALUE
+			? "live"
+			: "updated " + Fmt.age(lookups.nowMs() - oldest));
+		renderCompare();
+	}
+
 	/** Runs the comparison as soon as two usable players are picked. Quiet until then. */
 	private void autoCompare(boolean force)
 	{
@@ -832,19 +958,11 @@ class PlayerComparePanel extends PluginPanel
 			return;
 		}
 		String[] problem = new String[1];
-		List<ResolvedSide> picked = new ArrayList<>();
-		for (JComboBox<String> box : sides)
+		List<ResolvedSide> picked = collectPickedSides(problem);
+		if (problem[0] != null)
 		{
-			ResolvedSide side = resolveSide(box, problem);
-			if (problem[0] != null)
-			{
-				compareStatus.setText(problem[0]);
-				return;
-			}
-			if (side != null && picked.stream().noneMatch(x -> x.name.equalsIgnoreCase(side.name)))
-			{
-				picked.add(side);
-			}
+			compareStatus.setText(problem[0]);
+			return;
 		}
 		if (picked.size() < 2)
 		{
@@ -857,104 +975,14 @@ class PlayerComparePanel extends PluginPanel
 		List<CompletableFuture<SideResult>> futures = new ArrayList<>();
 		for (ResolvedSide side : picked)
 		{
-			if (side.isSelf)
-			{
-				futures.add(resolveSelfFuture(side.name, fetchSelfHiscores, force));
-			}
-			else
-			{
-				CompletableFuture<AccountDetector.Found> f = override == null
-					? AccountDetector.detect(lookups, side.name, detectionCache, force)
-					: lookups.lookup(side.name, override, force).thenApply(s -> new AccountDetector.Found(s, override));
-				futures.add(f.thenApply(found -> new SideResult(
-					found.stats, found.status(), false, found.stats, found.endpoint, true, false)));
-			}
+			futures.add(lookupSideFuture(side, override, fetchSelfHiscores, force));
 		}
 		if (futures.stream().anyMatch(f -> !f.isDone()))
 		{
 			compareStatus.setText("Looking up " + picked.size() + " players...");
 		}
-		CompletableFuture.allOf(futures.toArray(new CompletableFuture<?>[0])).whenComplete((v, err) -> SwingUtilities.invokeLater(() ->
-		{
-			if (seq != compareSeq)
-			{
-				return;
-			}
-			if (err != null)
-			{
-				String bad = picked.get(0).name;
-				for (int i = 0; i < futures.size(); i++)
-				{
-					if (futures.get(i).isCompletedExceptionally())
-					{
-						bad = picked.get(i).name;
-						break;
-					}
-				}
-				compareStatus.setText(failure(bad));
-				return;
-			}
-			List<PlayerStats> stats = new ArrayList<>();
-			List<AccountDetector.Status> statuses = new ArrayList<>();
-			List<Boolean> isSelfList = new ArrayList<>();
-			List<Boolean> failedList = new ArrayList<>();
-			long oldest = Long.MAX_VALUE;
-			for (CompletableFuture<SideResult> f : futures)
-			{
-				SideResult r = f.join();
-				if (r.isSelf)
-				{
-					if (r.hiscoreFetched)
-					{
-						if (r.hiscoreFailed)
-						{
-							selfHiscores = null;
-							selfHiscoresEndpoint = r.hiscoreEndpoint;
-							selfHiscoreFailed = true;
-							selfHiscoreFailedAtMs = lookups.nowMs();
-						}
-						else if (r.hiscore != null)
-						{
-							selfHiscores = r.hiscore;
-							selfHiscoresEndpoint = r.hiscoreEndpoint;
-							selfHiscoreFailed = false;
-						}
-					}
-					PlayerStats live = selfStats != null ? selfStats : r.stats;
-					PlayerStats hs = r.hiscore != null ? r.hiscore
-						: (selfHiscores != null && selfHiscoresEndpoint == selfTargetEndpoint() ? selfHiscores : null);
-					stats.add(PlayerStats.mergeLive(live, hs));
-					statuses.add(r.status);
-					isSelfList.add(true);
-					failedList.add(r.hiscoreFailed);
-					if (hs != null)
-					{
-						oldest = Math.min(oldest, hs.fetchedAtMs());
-					}
-				}
-				else
-				{
-					stats.add(r.stats);
-					statuses.add(r.status);
-					isSelfList.add(false);
-					failedList.add(false);
-					oldest = Math.min(oldest, r.stats.fetchedAtMs());
-				}
-			}
-			compared = stats;
-			comparedStatuses = statuses;
-			comparedIsSelf = isSelfList;
-			comparedHiscoreFailed = failedList;
-			if (oldest == Long.MAX_VALUE)
-			{
-				compareStatus.setText("live");
-			}
-			else
-			{
-				compareStatus.setText("updated " + Fmt.age(lookups.nowMs() - oldest));
-			}
-			renderCompare();
-		}));
+		CompletableFuture.allOf(futures.toArray(new CompletableFuture<?>[0]))
+			.whenComplete((v, err) -> SwingUtilities.invokeLater(() -> applyCompareResults(seq, picked, futures, err)));
 	}
 
 	private CompletableFuture<SideResult> resolveSelfFuture(String name, boolean fetchHiscores, boolean force)
@@ -1184,6 +1212,35 @@ class PlayerComparePanel extends PluginPanel
 		compareRows.add(comp, c);
 	}
 
+	private static final String SELF_HISCORES_NOTE = "hiscores value is as of your last logout or hop";
+
+	private static String skillTooltip(Metric m, PlayerStats ps, long rank, boolean isSelf)
+	{
+		String base = m.display(ps);
+		if (!isSelf)
+		{
+			return rank >= 0 ? base + ", Rank " + Fmt.grouped(rank) : base;
+		}
+		if (rank >= 0)
+		{
+			return base + ", Rank " + Fmt.grouped(rank) + " (" + SELF_HISCORES_NOTE + ")";
+		}
+		return base + " (live; " + SELF_HISCORES_NOTE + ")";
+	}
+
+	private static String activityTooltip(Metric m, PlayerStats ps, long rank, boolean isSelf, boolean hiscoreFailed)
+	{
+		long score = m.score(ps);
+		String suffix = isSelf ? " (" + SELF_HISCORES_NOTE + ")" : "";
+		if (score < 0)
+		{
+			String head = isSelf && hiscoreFailed ? "Hiscores unavailable" : "Unranked";
+			return head + suffix;
+		}
+		String r = rank >= 0 ? ", Rank " + Fmt.grouped(rank) : "";
+		return m.display(ps) + r + suffix;
+	}
+
 	static String cellTooltip(Metric m, PlayerStats ps, boolean isSelf, boolean hiscoreFailed)
 	{
 		if (m.skill == null)
@@ -1192,40 +1249,9 @@ class PlayerComparePanel extends PluginPanel
 			return cb < 0 ? "Combat: ?" : "Combat " + cb + (isSelf ? " (live)" : "");
 		}
 		long rank = ps.rank(m.skill);
-		if (m.isSkill())
-		{
-			String base = m.display(ps);
-			if (isSelf)
-			{
-				if (rank >= 0)
-				{
-					return base + ", Rank " + Fmt.grouped(rank)
-						+ " (hiscores value is as of your last logout or hop)";
-				}
-				return base + " (live; hiscores value is as of your last logout or hop)";
-			}
-			return rank >= 0 ? base + ", Rank " + Fmt.grouped(rank) : base;
-		}
-		long score = m.score(ps);
-		if (isSelf)
-		{
-			if (hiscoreFailed && score < 0)
-			{
-				return "Hiscores unavailable (hiscores value is as of your last logout or hop)";
-			}
-			if (score < 0)
-			{
-				return "Unranked (hiscores value is as of your last logout or hop)";
-			}
-			String r = rank >= 0 ? ", Rank " + Fmt.grouped(rank) : "";
-			return m.display(ps) + r + " (hiscores value is as of your last logout or hop)";
-		}
-		if (score < 0)
-		{
-			return "Unranked";
-		}
-		String r = rank >= 0 ? ", Rank " + Fmt.grouped(rank) : "";
-		return m.display(ps) + r;
+		return m.isSkill()
+			? skillTooltip(m, ps, rank, isSelf)
+			: activityTooltip(m, ps, rank, isSelf, hiscoreFailed);
 	}
 
 	private static String clip(String s, int max)

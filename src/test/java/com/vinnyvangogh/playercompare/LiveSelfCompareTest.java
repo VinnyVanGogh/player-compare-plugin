@@ -145,6 +145,53 @@ public class LiveSelfCompareTest
 			new EnumMap<>(Skill.class), () -> { });
 	}
 
+	private static PlayerComparePanel openCompare(
+		LookupService lookups, PlayerStats self, AccountDetector.Status status,
+		Roster roster, String left, String right) throws Exception
+	{
+		PlayerComparePanel[] holder = new PlayerComparePanel[1];
+		SwingUtilities.invokeAndWait(() ->
+		{
+			PlayerComparePanel panel = createPanel(lookups);
+			holder[0] = panel;
+			if (self != null)
+			{
+				panel.setSelfStats(self, status);
+			}
+			panel.setRoster(roster);
+			List<JComboBox<?>> boxes = comboBoxesIn(panel);
+			boxes.get(0).setSelectedItem(left);
+			boxes.get(1).setSelectedItem(right);
+		});
+		flushSwing();
+		return holder[0];
+	}
+
+	private static boolean hasLabelText(Container root, String exact)
+	{
+		for (JLabel l : labelsIn(root))
+		{
+			if (exact.equals(l.getText()))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static boolean hasTooltipContaining(Container root, String needle)
+	{
+		for (JLabel l : labelsIn(root))
+		{
+			String tip = l.getToolTipText();
+			if (tip != null && tip.contains(needle))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
 	@Test
 	public void loggedOutShowsLogInMessageWithZeroLookups() throws Exception
 	{
@@ -155,20 +202,10 @@ public class LiveSelfCompareTest
 			return makeStats(name, 10_000_000L, 80, 2_000_000L, 100, 50);
 		}, (task, delay) -> task.run(), () -> 1_000_000L, TTL_MS, 0, 50);
 
-		PlayerComparePanel[] holder = new PlayerComparePanel[1];
-		SwingUtilities.invokeAndWait(() ->
-		{
-			PlayerComparePanel panel = createPanel(lookups);
-			holder[0] = panel;
-			panel.setRoster(Roster.EMPTY);
-			List<JComboBox<?>> boxes = comboBoxesIn(panel);
-			boxes.get(0).setSelectedItem("You");
-			boxes.get(1).setSelectedItem("PlayerB");
-		});
-		flushSwing();
+		PlayerComparePanel panel = openCompare(lookups, null, null, Roster.EMPTY, "You", "PlayerB");
 
 		String[] status = new String[1];
-		SwingUtilities.invokeAndWait(() -> status[0] = holder[0].compareStatusText());
+		SwingUtilities.invokeAndWait(() -> status[0] = panel.compareStatusText());
 		assertEquals("Log in to compare yourself.", status[0]);
 		assertTrue("no hiscores lookup when logged out", requested.isEmpty());
 	}
@@ -187,19 +224,12 @@ public class LiveSelfCompareTest
 			throw new IOException("404");
 		}, (task, delay) -> task.run(), () -> 1_000_000L, TTL_MS, 0, 50);
 
-		PlayerComparePanel[] holder = new PlayerComparePanel[1];
-		SwingUtilities.invokeAndWait(() ->
-		{
-			PlayerComparePanel panel = createPanel(lookups);
-			holder[0] = panel;
-			panel.setSelfStats(makeLiveSelf("PlayerA", 85, 3_300_000L, 17, 3_200L),
-				AccountDetector.Status.fromVarbit(3));
-			panel.setRoster(Roster.of("PlayerA", Collections.singletonList("PlayerB"), Collections.emptyList()));
-			List<JComboBox<?>> boxes = comboBoxesIn(panel);
-			boxes.get(0).setSelectedItem("You");
-			boxes.get(1).setSelectedItem("PlayerB");
-		});
-		flushSwing();
+		PlayerComparePanel panel = openCompare(
+			lookups,
+			makeLiveSelf("PlayerA", 85, 3_300_000L, 17, 3_200L),
+			AccountDetector.Status.fromVarbit(3),
+			Roster.of("PlayerA", Collections.singletonList("PlayerB"), Collections.emptyList()),
+			"You", "PlayerB");
 
 		// Zero requests for PlayerA on Skills-only view.
 		assertTrue("no hiscores requests for self on Skills view: " + requested,
@@ -209,33 +239,15 @@ public class LiveSelfCompareTest
 		boolean[] checks = new boolean[4];
 		SwingUtilities.invokeAndWait(() ->
 		{
-			PlayerComparePanel panel = holder[0];
 			// Self account status came from varbit (3 = HCIM) without any request.
 			assertEquals(HiscoreEndpoint.HARDCORE_IRONMAN, panel.comparedStatuses().get(0).endpoint);
 			assertEquals("Hardcore Ironman", panel.comparedStatuses().get(0).label());
 
-			List<JLabel> labels = labelsIn(panel.compareRowsPanel());
-			for (JLabel l : labels)
-			{
-				if ("live".equals(l.getText()))
-				{
-					checks[0] = true;
-				}
-				// Unranked skill (Construction level 17) shows real level.
-				if ("17".equals(l.getText()))
-				{
-					checks[1] = true;
-				}
-				String tip = l.getToolTipText();
-				if (tip != null && tip.contains("as of your last logout or hop"))
-				{
-					checks[2] = true;
-				}
-				if ("85".equals(l.getText()))
-				{
-					checks[3] = true;
-				}
-			}
+			Container rows = panel.compareRowsPanel();
+			checks[0] = hasLabelText(rows, "live");
+			checks[1] = hasLabelText(rows, "17");
+			checks[2] = hasTooltipContaining(rows, "as of your last logout or hop");
+			checks[3] = hasLabelText(rows, "85");
 		});
 		assertTrue("column header shows 'live' tag", checks[0]);
 		assertTrue("unranked skill shows real level 17", checks[1]);
@@ -258,25 +270,18 @@ public class LiveSelfCompareTest
 			throw new IOException("hiscores unavailable");
 		}, (task, delay) -> task.run(), () -> 1_000_000L, TTL_MS, 0, 50);
 
-		PlayerComparePanel[] holder = new PlayerComparePanel[1];
-		SwingUtilities.invokeAndWait(() ->
-		{
-			PlayerComparePanel panel = createPanel(lookups);
-			holder[0] = panel;
-			panel.setSelfStats(makeLiveSelf("PlayerA", 72, 950_000L, 12, 1_600L),
-				AccountDetector.Status.fromVarbit(1));
-			panel.setRoster(Roster.of("PlayerA", Collections.singletonList("PlayerB"), Collections.emptyList()));
-			List<JComboBox<?>> boxes = comboBoxesIn(panel);
-			boxes.get(0).setSelectedItem("You");
-			boxes.get(1).setSelectedItem("PlayerB");
-		});
-		flushSwing();
+		PlayerComparePanel panel = openCompare(
+			lookups,
+			makeLiveSelf("PlayerA", 72, 950_000L, 12, 1_600L),
+			AccountDetector.Status.fromVarbit(1),
+			Roster.of("PlayerA", Collections.singletonList("PlayerB"), Collections.emptyList()),
+			"You", "PlayerB");
 
 		// Still zero self requests on Skills view.
 		assertTrue(requested.stream().noneMatch(r -> r.startsWith("PlayerA|")));
 
 		// Switch to Bosses -> triggers 1 lookup on your varbit endpoint (IRONMAN), which fails.
-		SwingUtilities.invokeAndWait(() -> holder[0].selectCompareCategory(Metric.Category.BOSSES));
+		SwingUtilities.invokeAndWait(() -> panel.selectCompareCategory(Metric.Category.BOSSES));
 		flushSwing();
 
 		assertEquals("only single lookup on self's varbit endpoint",
@@ -288,19 +293,10 @@ public class LiveSelfCompareTest
 		String[] status = new String[1];
 		SwingUtilities.invokeAndWait(() ->
 		{
-			PlayerComparePanel panel = holder[0];
 			status[0] = panel.compareStatusText();
-			for (JLabel l : labelsIn(panel.compareRowsPanel()))
-			{
-				if ("-".equals(l.getText()))
-				{
-					foundDash[0] = true;
-				}
-				if ("420".equals(l.getText()))
-				{
-					foundOtherKc[0] = true;
-				}
-			}
+			Container rows = panel.compareRowsPanel();
+			foundDash[0] = hasLabelText(rows, "-");
+			foundOtherKc[0] = hasLabelText(rows, "420");
 		});
 		assertFalse("no error banner on self hiscores failure: " + status[0],
 			status[0].contains("No hiscores"));
@@ -309,21 +305,12 @@ public class LiveSelfCompareTest
 
 		// Switch back to Skills -> live skill rows stay intact with no extra request.
 		int countBefore = requested.size();
-		SwingUtilities.invokeAndWait(() -> holder[0].selectCompareCategory(Metric.Category.SKILLS));
+		SwingUtilities.invokeAndWait(() -> panel.selectCompareCategory(Metric.Category.SKILLS));
 		flushSwing();
 		assertEquals(countBefore, requested.size());
 
 		boolean[] foundLiveSkill = new boolean[1];
-		SwingUtilities.invokeAndWait(() ->
-		{
-			for (JLabel l : labelsIn(holder[0].compareRowsPanel()))
-			{
-				if ("72".equals(l.getText()))
-				{
-					foundLiveSkill[0] = true;
-				}
-			}
-		});
+		SwingUtilities.invokeAndWait(() -> foundLiveSkill[0] = hasLabelText(panel.compareRowsPanel(), "72"));
 		assertTrue("live skill rows stay after hiscores failure", foundLiveSkill[0]);
 	}
 
@@ -344,27 +331,19 @@ public class LiveSelfCompareTest
 			throw new IOException("404");
 		}, (task, delay) -> task.run(), () -> 1_000_000L, TTL_MS, 0, 50);
 
-		PlayerComparePanel[] holder = new PlayerComparePanel[1];
-		SwingUtilities.invokeAndWait(() ->
-		{
-			PlayerComparePanel panel = createPanel(lookups);
-			holder[0] = panel;
-			// Live in-game: Attack 75 (higher than stale hiscores 70 AND higher than PlayerB's 74!)
-			panel.setSelfStats(makeLiveSelf("PlayerA", 75, 1_250_000L, 30, 14_000L),
-				AccountDetector.Status.fromVarbit(0));
-			panel.setRoster(Roster.of("PlayerA", Collections.singletonList("PlayerB"), Collections.emptyList()));
-			List<JComboBox<?>> boxes = comboBoxesIn(panel);
-			boxes.get(0).setSelectedItem("You");
-			boxes.get(1).setSelectedItem("PlayerB");
-		});
-		flushSwing();
+		PlayerComparePanel panel = openCompare(
+			lookups,
+			makeLiveSelf("PlayerA", 75, 1_250_000L, 30, 14_000L),
+			AccountDetector.Status.fromVarbit(0),
+			Roster.of("PlayerA", Collections.singletonList("PlayerB"), Collections.emptyList()),
+			"You", "PlayerB");
 
-		SwingUtilities.invokeAndWait(() -> holder[0].selectCompareCategory(Metric.Category.BOSSES));
+		SwingUtilities.invokeAndWait(() -> panel.selectCompareCategory(Metric.Category.BOSSES));
 		flushSwing();
 
 		SwingUtilities.invokeAndWait(() ->
 		{
-			PlayerStats mergedSelf = holder[0].comparedStats().get(0);
+			PlayerStats mergedSelf = panel.comparedStats().get(0);
 			// In-game skill wins over stale hiscores (75 vs 70)
 			assertEquals(75, mergedSelf.level(HiscoreSkill.ATTACK));
 			assertEquals(1_250_000L, mergedSelf.score(HiscoreSkill.ATTACK));
@@ -470,42 +449,25 @@ public class LiveSelfCompareTest
 			throw new IOException("404");
 		}, (task, delay) -> task.run(), () -> 1_000_000L, TTL_MS, 0, 50);
 
-		PlayerComparePanel[] holder = new PlayerComparePanel[1];
-		SwingUtilities.invokeAndWait(() ->
-		{
-			PlayerComparePanel panel = createPanel(lookups);
-			holder[0] = panel;
-			panel.setSelfStats(makeLiveSelf("PlayerA", 70, 750_000L, 10, 1_200L),
-				AccountDetector.Status.fromVarbit(0));
-			panel.setRoster(Roster.of("PlayerA", Arrays.asList("PlayerB", "PlayerC"), Collections.emptyList()));
-			List<JComboBox<?>> boxes = comboBoxesIn(panel);
-			boxes.get(0).setSelectedItem("PlayerB");
-			boxes.get(1).setSelectedItem("PlayerC");
-		});
-		flushSwing();
+		PlayerComparePanel panel = openCompare(
+			lookups,
+			makeLiveSelf("PlayerA", 70, 750_000L, 10, 1_200L),
+			AccountDetector.Status.fromVarbit(0),
+			Roster.of("PlayerA", Arrays.asList("PlayerB", "PlayerC"), Collections.emptyList()),
+			"PlayerB", "PlayerC");
 
 		boolean[] hasLiveTag = new boolean[1];
 		boolean[] hasFormerHcimTooltip = new boolean[1];
 		SwingUtilities.invokeAndWait(() ->
 		{
-			PlayerComparePanel panel = holder[0];
 			assertEquals(2, panel.comparedStats().size());
 			assertEquals("PlayerB", panel.comparedStats().get(0).name());
 			assertEquals("PlayerC", panel.comparedStats().get(1).name());
 			assertEquals("Ironman (was HCIM)", panel.comparedStatuses().get(0).label());
 			assertEquals("Normal", panel.comparedStatuses().get(1).label());
-			for (JLabel l : labelsIn(panel.compareRowsPanel()))
-			{
-				if ("live".equals(l.getText()))
-				{
-					hasLiveTag[0] = true;
-				}
-				String tip = l.getToolTipText();
-				if (tip != null && tip.contains("Ironman (was HCIM)"))
-				{
-					hasFormerHcimTooltip[0] = true;
-				}
-			}
+			Container rows = panel.compareRowsPanel();
+			hasLiveTag[0] = hasLabelText(rows, "live");
+			hasFormerHcimTooltip[0] = hasTooltipContaining(rows, "Ironman (was HCIM)");
 		});
 		assertFalse("other vs other has no live tag", hasLiveTag[0]);
 		assertTrue("dead HCIM header tooltip shows Ironman (was HCIM)", hasFormerHcimTooltip[0]);
