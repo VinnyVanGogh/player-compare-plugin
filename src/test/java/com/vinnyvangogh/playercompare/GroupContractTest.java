@@ -130,6 +130,84 @@ public class GroupContractTest
 		assertEquals(GroupBridge.Kind.IGNORE, GroupBridge.kind(null));
 	}
 
+	// ---- lookup-v1 ----
+
+	@Test
+	public void lookupFixtureReadsAndValidatesName()
+	{
+		JsonObject f = fixtureAt("/contracts/player-compare-lookup-v1/lookup.json");
+		Map<String, Object> data = GSON.fromJson(f.get("data"), new TypeToken<Map<String, Object>>()
+		{
+		}.getType());
+		PluginMessage msg = new PluginMessage(f.get("namespace").getAsString(), f.get("name").getAsString(), data);
+		assertEquals(GroupBridge.Kind.LOOKUP, GroupBridge.kind(msg));
+		assertEquals("GIM2", GroupBridge.lookupName(msg.getData()));
+	}
+
+	@Test
+	public void lookupAcceptsAnyOtherSourceAndRejectsBadVersionOrSelf()
+	{
+		Map<String, Object> data = new LinkedHashMap<>();
+		data.put("v", 1);
+		data.put("source", "any-other-plugin");
+		data.put("name", "GIM2");
+		assertEquals(GroupBridge.Kind.LOOKUP, GroupBridge.kind(new PluginMessage("player-compare", "lookup", data)));
+
+		Map<String, Object> selfEcho = new LinkedHashMap<>(data);
+		selfEcho.put("source", "player-compare");
+		assertEquals(GroupBridge.Kind.IGNORE, GroupBridge.kind(new PluginMessage("player-compare", "lookup", selfEcho)));
+
+		Map<String, Object> blankSource = new LinkedHashMap<>(data);
+		blankSource.put("source", "   ");
+		assertEquals(GroupBridge.Kind.IGNORE, GroupBridge.kind(new PluginMessage("player-compare", "lookup", blankSource)));
+
+		Map<String, Object> wrongVersion = new LinkedHashMap<>(data);
+		wrongVersion.put("v", 2);
+		assertEquals(GroupBridge.Kind.IGNORE, GroupBridge.kind(new PluginMessage("player-compare", "lookup", wrongVersion)));
+
+		Map<String, Object> stringVersion = new LinkedHashMap<>(data);
+		stringVersion.put("v", "1");
+		assertEquals(GroupBridge.Kind.IGNORE, GroupBridge.kind(new PluginMessage("player-compare", "lookup", stringVersion)));
+
+		Map<String, Object> missingVersion = new LinkedHashMap<>(data);
+		missingVersion.remove("v");
+		assertEquals(GroupBridge.Kind.IGNORE, GroupBridge.kind(new PluginMessage("player-compare", "lookup", missingVersion)));
+	}
+
+	@Test
+	public void lookupNameEnforcesRuneLiteNameRules()
+	{
+		assertEquals("GIM2", GroupBridge.lookupName(Collections.singletonMap("name", "GIM2")));
+		assertEquals("Iron Man", GroupBridge.lookupName(Collections.singletonMap("name", "Iron_Man")));
+		assertEquals("Iron Man", GroupBridge.lookupName(Collections.singletonMap("name", "  Iron-Man  ")));
+		assertEquals("abcdefghijkl", GroupBridge.lookupName(Collections.singletonMap("name", "abcdefghijkl")));
+
+		assertNull(GroupBridge.lookupName(null));
+		assertNull(GroupBridge.lookupName(Collections.emptyMap()));
+		assertNull(GroupBridge.lookupName(Collections.singletonMap("name", null)));
+		assertNull(GroupBridge.lookupName(Collections.singletonMap("name", "")));
+		assertNull(GroupBridge.lookupName(Collections.singletonMap("name", "   ")));
+		assertNull(GroupBridge.lookupName(Collections.singletonMap("name", "thirteenchars")));
+		assertNull(GroupBridge.lookupName(Collections.singletonMap("name", "bad!name")));
+		assertNull(GroupBridge.lookupName(Collections.singletonMap("name", 12345)));
+	}
+
+	private static JsonObject fixtureAt(String path)
+	{
+		try (InputStream in = GroupContractTest.class.getResourceAsStream(path))
+		{
+			assertNotNull("missing fixture " + path, in);
+			try (Reader r = new InputStreamReader(in, StandardCharsets.UTF_8))
+			{
+				return new JsonParser().parse(r).getAsJsonObject();
+			}
+		}
+		catch (java.io.IOException e)
+		{
+			throw new AssertionError(e);
+		}
+	}
+
 	@Test
 	public void theSnapshotFixtureReadsMemberByMemberInGimsOrder()
 	{

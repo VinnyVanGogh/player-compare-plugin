@@ -1,0 +1,9 @@
+{
+  "namespace": "player-compare",
+  "name": "lookup",
+  "data": {
+    "v": 1,
+    "source": "bh-mate",
+    "name": "GIM2"
+  }
+}
