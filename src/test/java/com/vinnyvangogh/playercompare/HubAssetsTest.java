@@ -71,8 +71,14 @@ public class HubAssetsTest
 		{
 			Files.createDirectories(COMPARE.getParent());
 			BufferedImage[] shots = renderShots();
-			ImageIO.write(shots[0], "png", COMPARE.toFile());
-			ImageIO.write(shots[1], "png", LEADERBOARD.toFile());
+			if (!Files.exists(COMPARE))
+			{
+				ImageIO.write(shots[0], "png", COMPARE.toFile());
+			}
+			if (!Files.exists(LEADERBOARD))
+			{
+				ImageIO.write(shots[1], "png", LEADERBOARD.toFile());
+			}
 		}
 
 		BufferedImage icon = ImageIO.read(ICON.toFile());
@@ -155,6 +161,7 @@ public class HubAssetsTest
 			PlayerComparePanel panel = new PlayerComparePanel(lookups, config, mock(ConfigManager.class),
 				skillIcons(), () -> { });
 			holder[0] = panel;
+			panel.setSelfStats(fetchOrEmpty("GIM1"), AccountDetector.Status.of(HiscoreEndpoint.NORMAL));
 			panel.setRoster(Roster.of("GIM1", Arrays.asList("GIM2", "GIM3", "GIM4"), Arrays.asList("GIM5", "GIM6")));
 			panel.setSelfLevels(new LinkedHashMap<>());
 
@@ -350,6 +357,18 @@ public class HubAssetsTest
 	}
 
 	// ------------------------------------------------------- made-up hiscores
+
+	private static PlayerStats fetchOrEmpty(String name)
+	{
+		try
+		{
+			return fetch(name, HiscoreEndpoint.NORMAL);
+		}
+		catch (IOException e)
+		{
+			throw new AssertionError(e);
+		}
+	}
 
 	/** Answers any GIM name with stable, plausible numbers. Never a real player. */
 	private static PlayerStats fetch(String name, HiscoreEndpoint endpoint) throws IOException
