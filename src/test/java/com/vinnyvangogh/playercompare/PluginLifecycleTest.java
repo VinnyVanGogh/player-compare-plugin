@@ -200,6 +200,29 @@ public class PluginLifecycleTest
 		ArgumentCaptor<NavigationButton> button = ArgumentCaptor.forClass(NavigationButton.class);
 		verify(toolbar).addNavigation(button.capture());
 		assertEquals(7, button.getValue().getPriority());
+
+		// A stale player-compare.sidebarPosition change must not touch the button.
+		net.runelite.client.events.ConfigChanged ev = new net.runelite.client.events.ConfigChanged();
+		ev.setGroup("player-compare");
+		ev.setKey("sidebarPosition");
+		ev.setNewValue("-3");
+		plugin.onConfigChanged(ev);
+		verify(toolbar, never()).removeNavigation(any());
+		verify(toolbar, org.mockito.Mockito.times(1)).addNavigation(any());
+	}
+
+	@Test
+	public void sidebarPositionKeyNeverComesBack() throws Exception
+	{
+		for (String file : new String[] {"PlayerCompareConfig.java", "PlayerComparePlugin.java"})
+		{
+			java.nio.file.Path p = java.nio.file.Paths.get(
+				"src/main/java/com/vinnyvangogh/playercompare", file);
+			String src = new String(java.nio.file.Files.readAllBytes(p),
+				java.nio.charset.StandardCharsets.UTF_8);
+			assertFalse(file + " must not declare keyName sidebarPosition",
+				src.contains("sidebarPosition") || src.contains("SIDEBAR_POSITION"));
+		}
 	}
 
 	@Test
