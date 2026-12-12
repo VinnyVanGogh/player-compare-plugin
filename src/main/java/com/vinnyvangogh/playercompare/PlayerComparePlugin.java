@@ -167,6 +167,9 @@ public class PlayerComparePlugin extends Plugin
 	private PlayerComparePanel panel;
 	private NavigationButton navButton;
 
+	/** Initial sidebar slot only; RuneLite's drag-to-reorder takes over from there. */
+	private static final int NAV_PRIORITY = 7;
+
 	@Provides
 	PlayerCompareConfig provideConfig(ConfigManager configManager)
 	{
@@ -889,21 +892,9 @@ public class PlayerComparePlugin extends Plugin
 		return NavigationButton.builder()
 			.tooltip("Player Compare")
 			.icon(NavIcon.create())
-			.priority(config.sidebarPosition())
+			.priority(NAV_PRIORITY)
 			.panel(panel)
 			.build();
-	}
-
-	/** Swaps the sidebar button for one at the new position, same panel. */
-	private void rebuildNavButton()
-	{
-		if (navButton == null || panel == null)
-		{
-			return;
-		}
-		clientToolbar.removeNavigation(navButton);
-		navButton = buildNavButton();
-		clientToolbar.addNavigation(navButton);
 	}
 
 	@Subscribe
@@ -912,11 +903,6 @@ public class PlayerComparePlugin extends Plugin
 		if (PlayerCompareConfig.GROUP.equals(event.getGroup()))
 		{
 			syncPlayerOption();
-		}
-		if (PlayerCompareConfig.GROUP.equals(event.getGroup())
-			&& PlayerCompareConfig.SIDEBAR_POSITION_KEY.equals(event.getKey()))
-		{
-			rebuildNavButton();
 		}
 		if (PlayerCompareConfig.GROUP.equals(event.getGroup()) && panel != null)
 		{

@@ -194,34 +194,35 @@ public class PluginLifecycleTest
 	}
 
 	@Test
-	public void sidebarPositionDefaultsToSeven()
+	public void navButtonUsesFixedPriority() throws Exception
 	{
-		PlayerCompareConfig real = new PlayerCompareConfig() { };
-		assertEquals(7, real.sidebarPosition());
-		assertEquals("sidebarPosition", PlayerCompareConfig.SIDEBAR_POSITION_KEY);
-	}
-
-	@Test
-	public void sidebarPositionChangeRebuildsTheButtonWithTheSamePanel() throws Exception
-	{
-		when(config.sidebarPosition()).thenReturn(7);
 		plugin.startUp();
-		ArgumentCaptor<NavigationButton> first = ArgumentCaptor.forClass(NavigationButton.class);
-		verify(toolbar).addNavigation(first.capture());
-		assertEquals(7, first.getValue().getPriority());
+		ArgumentCaptor<NavigationButton> button = ArgumentCaptor.forClass(NavigationButton.class);
+		verify(toolbar).addNavigation(button.capture());
+		assertEquals(7, button.getValue().getPriority());
 
-		when(config.sidebarPosition()).thenReturn(-3);
+		// A stale player-compare.sidebarPosition change must not touch the button.
 		net.runelite.client.events.ConfigChanged ev = new net.runelite.client.events.ConfigChanged();
 		ev.setGroup("player-compare");
 		ev.setKey("sidebarPosition");
+		ev.setNewValue("-3");
 		plugin.onConfigChanged(ev);
+		verify(toolbar, never()).removeNavigation(any());
+		verify(toolbar, org.mockito.Mockito.times(1)).addNavigation(any());
+	}
 
-		verify(toolbar).removeNavigation(first.getValue());
-		ArgumentCaptor<NavigationButton> all = ArgumentCaptor.forClass(NavigationButton.class);
-		verify(toolbar, org.mockito.Mockito.times(2)).addNavigation(all.capture());
-		NavigationButton second = all.getAllValues().get(1);
-		assertEquals(-3, second.getPriority());
-		assertEquals(first.getValue().getPanel(), second.getPanel());
+	@Test
+	public void sidebarPositionKeyNeverComesBack() throws Exception
+	{
+		for (String file : new String[] {"PlayerCompareConfig.java", "PlayerComparePlugin.java"})
+		{
+			java.nio.file.Path p = java.nio.file.Paths.get(
+				"src/main/java/com/vinnyvangogh/playercompare", file);
+			String src = new String(java.nio.file.Files.readAllBytes(p),
+				java.nio.charset.StandardCharsets.UTF_8);
+			assertFalse(file + " must not declare keyName sidebarPosition",
+				src.contains("sidebarPosition") || src.contains("SIDEBAR_POSITION"));
+		}
 	}
 
 	@Test
