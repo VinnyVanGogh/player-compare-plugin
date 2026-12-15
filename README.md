@@ -14,105 +14,87 @@ The screenshots are from a real client, with player names replaced by placeholde
 
 ## What it shows
 
-Adds a side panel with three tabs: Compare, Leaderboard and Group (the Group
-tab is described below and appears while you are in a RuneLite Party). The top
-row starts with **Auto** (detects each player's account type on Compare; uses
-Normal on Leaderboard) followed by icons to pick a specific hiscores list:
-Normal, Ironman, Hardcore, Ultimate (and Group Ironman where your client has
-it), like the base Hiscores plugin.
+Adds a side panel with three tabs: **Compare**, **Leaderboard**, and **Group** (shown while you
+are in a RuneLite Party or another plugin shares group data). The top row starts with **Auto**
+(on Compare, reads your own mode from the client and detects others' active mode across hiscores
+by matching overall XP, marking fallen hardcores *Ironman (was HCIM)*; on Leaderboard, uses
+*Normal*) followed by override icons: *Normal*, *Ironman*, *Hardcore Ironman*, *Ultimate Ironman*
+(and Group Ironman if the client exposes it). Switching clears loaded leaderboard rows and re-runs Compare.
 
-**Compare.** Two players side by side, and **+ Add a third player** for a third:
-you, someone from your friends list or clan chat, or type any name and press
-Enter. Right-click *Compare* on a player in chat, your friends list, the clan
-lists or the world opens the panel with that player picked. Your own skills,
-total and combat come live from the game client (tagged *live*, including
-unranked skills), and your hiscores are only looked up when you open Bossing,
-Clues and activities, or Minigames. The icons above the table switch categories;
-*All*, *Behind* and *Ahead* show every row, or only where player 1 trails or leads.
+**Compare.** Pick two players across slots `1` and `2` (slot `1` defaults to *You*), or click
+**+ Add a third player** (`-` removes it): pick *You*, a friend or clan member, or type any name
+and press Enter. Right-click *Compare* on a player in chat, your friends list, clan lists, or the
+world (or a lookup action from another plugin) opens the panel with that player picked. Once two
+players are chosen, one table fills automatically with each row's leader tinted in their colour.
+Your own skills, total, and combat level come live from the client (tagged *live*, including
+unranked skills); your hiscores are fetched only when you open *Bossing*, *Clues and activities*,
+or *Minigames* (showing `-` there if unavailable). Above the table, four icons switch categories,
+*All* / *Behind* / *Ahead* filter relative to Player 1, and the refresh button bypasses the cache.
 
-**Leaderboard.** Choose whose names to draw from (your friends, your clan chat,
-or both), select who to load, and rank them for any skill, boss or activity.
-Each player keeps one colour whichever row you look at. With more than eight
-players loaded, colours give way to rank shading, and your own row stays
-highlighted. Tap a skill tile to rank that skill; bosses and activities come
-from a list. The buttons: *Load* looks up the names you selected (and you),
-*Next* loads the next page, *Stats* looks the loaded players up again, *Lists*
-re-reads your friends list and clan chat.
+**Leaderboard.** Pick *Friends*, *Clan chat*, or *Friends and clan*, select names (or page through
+them), and rank loaded players across **Skills**, **Bossing**, **Activities**, or **Minigames**.
+Under *Skills*, a 3-column tile grid covers every skill plus *Overall*, *Combat*, and *Clue
+Scrolls (all)* (showing your live levels first, then each tile's best loaded value; tap a tile to
+rank it); other categories use a metric dropdown. Up to eight loaded players keep fixed colours
+across every metric; past eight, rows switch to rank shading while your own row stays highlighted.
+Buttons: *Load* looks up selected names (and you on first load), *Next* loads the next page,
+*Stats* re-fetches loaded players, and *Lists* re-reads your friends list and clan chat.
 
 ### Group (RuneLite Party)
 
-The **Group** tab compares the members of your **RuneLite Party**. It works on
-its own: join a party (you click to join, the plugin never does) and the tab
-appears with everyone in it, filled in from the public hiscores while the tab
-is open. With no party (and no shared data from another plugin) the tab is
-hidden. Other plugins can also send richer shared figures (banked items, quest
-points, personal bests) inside the client; when they do, those are used on top
-of the hiscores.
+The **Group** tab compares the members of your **RuneLite Party**. Join a party yourself (the
+plugin never joins automatically) and the tab appears with everyone in it, filled from the public
+hiscores while open; with no party (and no shared data from another plugin) the tab is hidden.
+Other plugins can also send richer shared figures (banked items, quest points, personal bests)
+inside the client, which merge on top of the hiscores.
 
-- **Leaderboard**: a grid of skill tiles with the group's best in the leader's
-  colour; tap one to rank everyone. Bossing, Activities and Minigames list the
-  hiscore counts that were read.
-- **Compare**: two members side by side, with boss personal bests.
-- **Group**: your group's summed hiscore experience against another group's
-  (type up to 5 names). Looks up both groups on the public hiscores when you
-  press *Compare with this group*.
-- **Item**: search an item and see who in the group benefits most from it.
-- **Banked XP**: what each member's bank and inventory would give in
-  experience, and the group total with shared storage counted once.
+- **Leaderboard**: skill tiles showing the group's best in the leader's colour (tap to rank), plus Bossing, Activities, and Minigames counts.
+- **Compare**: two members side by side, including boss personal bests.
+- **Group**: your group's summed hiscore XP against another group's (up to 5 names) when you press *Compare with this group*.
+- **Item**: search an item and press *Who benefits most?* to rank members by upgrade value.
+- **Banked XP**: what each member's bank and inventory would give in XP, plus the group total with shared storage counted once.
 
-Each member keeps one colour everywhere, in party order. Anything not known
-for a member shows `?` and never counts as a loss.
+Each member keeps one colour everywhere, in party order. Unknown figures show `?` and never count as a loss.
 
 ## Data
 
-Your own skills, total, combat level and account type on Compare come straight
-from the game client. Other players' stats (and your own bosses, clues and
-activities when opened) come from the **public OSRS hiscores**, through
-RuneLite's own hiscores client (the one the base Hiscores plugin uses). Nothing
-else is contacted. A name is looked up only when you pick or type it, load it on
-the leaderboard, press *Compare with this group* on the Group tab, or (while the
-Group tab is open) is in the RuneLite Party you joined; nearby players are never
-read, and nothing is saved to disk.
+Your own skills, total, combat level, and account type on Compare come straight from the game
+client. Other players' stats (and your own bosses, clues, activities, and minigames when opened)
+come from the **public OSRS hiscores** through RuneLite's own `HiscoreClient` (the one the base
+Hiscores plugin uses). Nothing else is contacted. A name is looked up only when you pick or type
+it, click *Compare* (or another plugin's lookup action), load it on the leaderboard, press
+*Compare with this group*, or (while the Group tab is open) is in the RuneLite Party you joined;
+nearby players are never read, and nothing is saved to disk.
 
-Richer Group figures another plugin sends arrive inside the client (RuneLite's
-plugin messages), not from the internet. The item and banked-experience tables
-are bundled, from the Old School RuneScape Wiki; see
-[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Richer Group figures and lookup requests from other plugins arrive inside the client (RuneLite's
+`PluginMessage`), not from the internet. Bundled item-requirement and banked-experience tables come
+from the Old School RuneScape Wiki; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## Settings
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| Leaderboard from | Friends and clan | Whose names the leaderboard offers: friends, clan chat or both |
+| Leaderboard from | Friends and clan | Whose names the leaderboard offers: *Friends*, *Clan chat*, or *Friends and clan* |
 | Players per load | 20 | How many players one *Next* press looks up (5 to 50) |
-| Compare in chat | On | Adds a right-click *Compare* to player names in chat |
+| Compare in chat | On | Adds a right-click *Compare* option to player names in chat |
 | Compare in friends list | On | Adds *Compare* to names in your friends list |
 | Compare in clan | On | Adds *Compare* to names in the clan member lists |
 | Compare on players | On | Adds *Compare* when you right-click a player in the world |
+| Stats that count *(Group)* | *(blank = all)* | Comma-separated stats *Who benefits most?* adds up (`melee_attack`, `melee_strength`, `ranged_attack`, `ranged_strength`, `magic_attack`, `magic_damage`, `defence`, `prayer`; copied once from an older settings group if set) |
+| Item categories *(Group)* | *(blank = all)* | Comma-separated slots *Who benefits most?* ranks (`head`, `cape`, `neck`, `ammo`, `weapon`, `body`, `shield`, `legs`, `hands`, `feet`, `ring`, `inventory`; copied once from an older settings group if set) |
 | Show update notes | On | Prints what's new in chat once after the plugin updates |
-| Group: Stats that count | all | Which stats *Item* adds up (copied once from an older settings group if you had one) |
-| Group: Item categories | all | Which item slots *Item* ranks (copied once from an older settings group if you had one) |
+
+To move the panel's icon, drag it in RuneLite's sidebar; there is no setting for it.
 
 ## Limitations
 
-- **Lookups are throttled.** Compare, leaderboard and party lookups run one at a
-  time, about one a second, so 20 players take around 20 seconds. A big clan is
-  loaded a page at a time, or by picking names.
-- **Results are remembered for 10 minutes**, in memory only (up to 200 entries).
-  The refresh button and *Stats* look again. The panel shows how old the numbers
-  are.
-- **Unranked shows `?`.** The hiscores omit skills and bosses below their
-  threshold, and an unknown value is never tinted or ranked.
-- **Skills compare by experience** (the table shows each skill's level), so two
-  99s still have a leader. Combat level is worked out from the seven combat
-  skills.
-- **No quest points from hiscores**: Compare and Leaderboard do not show them,
-  and the Group tab shows `?` unless another plugin sends them.
-- **Your clan list is the clan chat you are in** when the panel reads it; use
-  *Lists* after joining or leaving.
-- Never looks up nearby players and never shows PvP information. The
-  right-click **Compare** entry (chat, friends list, clan lists, players in the
-  world) works like the Hiscores plugin's *Lookup*: it only opens the panel and
-  looks up that one name when you click it. Each place has its own setting.
+- **Lookups are throttled.** Compare, leaderboard, group-vs-group, and party lookups share one queue (at least 1.1 s apart, around 22 s for 20 players). Load big clans in pages with *Next* or by picking names.
+- **Results stay in memory for 10 minutes** (up to 200 entries, plus detected account modes) and clear on shutdown. The refresh button and *Stats* look again; both tabs show how old the numbers are.
+- **Unranked values.** The hiscores omit skills and counts below their threshold, showing `?` (never tinted or ranked). On Compare, your own skills always show live client levels.
+- **Skills compare by experience while cells show levels** (counts above `99,999` compact to `K`/`M`/`B`), so two 99s still have a leader. Combat level comes from the seven combat skills (or live client combat for you).
+- **Group Ironman hiscores** index teams rather than individual players, so look up Group Ironman characters under *Normal*.
+- **No quest points from hiscores**: Compare and Leaderboard omit them, and the Group tab shows `?` unless another plugin shares them.
+- **Lists follow login and clan chat.** Joining or leaving a clan channel refreshes automatically; press *Lists* after adding or removing friends.
+- **No scouting or PvP info.** Nearby scene players are never read. Right-click *Compare* works like the Hiscores plugin's *Lookup*: it only opens the panel for the one name you clicked, and each menu location has its own setting.
 
 Building and setup: [SETUP.md](SETUP.md). Licence: BSD-2-Clause ([LICENSE](LICENSE)).
